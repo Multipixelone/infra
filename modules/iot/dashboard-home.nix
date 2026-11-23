@@ -834,7 +834,6 @@ _: {
                   (personCard "person.finn" "#f97316")
                   (personCard "person.ciara" "#10b981")
                   (personCard "person.holland" "#a855f7")
-                  (personCard "person.emily" "#f43f5e")
                 ];
               }
               (sharedAgenda [
