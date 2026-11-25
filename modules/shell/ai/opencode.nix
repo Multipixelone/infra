@@ -192,6 +192,13 @@
         # Each combo already retries and falls back inside OmniRoute.
         fallbackConfig.enabled = false;
 
+        # Built-in Fixer override: keep the upstream prompt (extended via
+        # fixer_append.md below) and only add routing guidance so test
+        # authoring is a separate @tester lane after Fixer finishes.
+        customAgents.fixer.orchestratorPrompt = ''
+          @fixer — delegate the implementation, not test edits. Tests-first only for a reproducible bug or exactly specified behavior covered by an existing suite: @tester writes a minimal failing test from the symptom or spec, not a diff; @validator runs only that target against a clean baseline and confirms it fails for the stated reason; then brief Fixer. Otherwise, after Fixer's handoff and reconciliation, give @tester the intended behavior and changed paths.
+        '';
+
         customAgents.janitor = {
           description = "Runs a scoped Debtmap cleanup loop and verifies its edits.";
           prompt = builtins.readFile ./prompts/janitor.md;
@@ -586,6 +593,10 @@
         '';
 
         xdg.configFile."opencode/oh-my-opencode-slim.json".text = omoConfig;
+        # oh-my-opencode-slim appends `<agent>_append.md` to the built-in prompt.
+        xdg.configFile."opencode/oh-my-opencode-slim/fixer_append.md".text = ''
+          - Leave all test edits to @tester, including inline test cases, expected test outputs, and test-only fixtures and helpers. You may wire an assigned check into the suite without changing what it verifies. Never skip, weaken, or delete a test to make it pass; if a test seems wrong or blocks the change, stop and report it with evidence. Flag requested test edits or coverage gaps in your handoff.
+        '';
         # Must be `dcp.jsonc`, not `dcp.json`. DCP's getConfigPaths() picks
         # the *first* of ~/.config/opencode/dcp.jsonc, then dcp.json — it does
         # not merge them. DCP's own first-run createDefaultConfig() writes a
