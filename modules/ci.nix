@@ -231,6 +231,10 @@ in
                     steps.checkout
                     steps.configureGithubAuth
                     steps.nixInstaller
+                    {
+                      name = "Check generated Tack pins";
+                      run = "bash lib/update-pins.sh --check";
+                    }
                     steps.installSshKey
                     {
                       id = ids.steps.getCheckNames;
@@ -279,7 +283,7 @@ in
                 workflow_dispatch = { };
                 schedule = [ { cron = "0 */12 * * *"; } ];
                 push.paths = [
-                  "flake.lock"
+                  ".tack/pins.lock.json"
                   "${nixpkgsAgeFilePath}"
                 ];
               };
@@ -302,49 +306,24 @@ in
 
                       out="$RUNNER_TEMP/nixpkgs-age.json"
 
-                      # Find the nixpkgs node name used by root, even if it's a list or a string
-                      nixpkgs_node="$(
-                        jq -r '
-                          .nodes.root.inputs.nixpkgs
-                          | if type=="array" then .[0] else . end
-                          // empty
-                        ' flake.lock
-                      )"
+                      rev="$(jq -r '.nixpkgs.rev // empty' .tack/pins.lock.json)"
+                      commit_ts="$(jq -r '.nixpkgs.lastModified | select(type == "number" and . > 0 and floor == .)' .tack/pins.lock.json)"
 
-                      if [ -z "$nixpkgs_node" ]; then
-                        echo "Could not find root nixpkgs input in flake.lock"
+                      if [ -z "$commit_ts" ] && [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+                        commit_date="$(gh api "repos/NixOS/nixpkgs/commits/$rev" --jq '.commit.committer.date // empty' || true)"
+                        if [ -n "$commit_date" ]; then
+                          commit_ts="$(date -u -d "$commit_date" +%s)"
+                        fi
+                      fi
+
+                      if [ -z "$commit_ts" ]; then
+                        echo "Could not resolve nixpkgs age from .tack/pins.lock.json (rev: $rev)"
                         cat >"$out" <<'JSON'
                       {"schemaVersion":1,"label":"nixpkgs age","message":"unknown","color":"lightgrey"}
                       JSON
                         exit 0
                       fi
 
-                      rev="$(jq -r --arg node "$nixpkgs_node" '.nodes[$node].locked.rev // empty' flake.lock)"
-                      if [ -z "$rev" ]; then
-                        echo "Could not find nixpkgs revision for root input ($nixpkgs_node) in flake.lock"
-                        cat >"$out" <<'JSON'
-                      {"schemaVersion":1,"label":"nixpkgs age","message":"unknown","color":"lightgrey"}
-                      JSON
-                        exit 0
-                      fi
-
-                      # Query nixpkgs commit date from GitHub
-                      commit_date="$(
-                        gh api "repos/NixOS/nixpkgs/commits/$rev" \
-                          --jq '.commit.committer.date // empty' \
-                        || true
-                      )"
-
-                      if [ -z "$commit_date" ]; then
-                        echo "Could not resolve nixpkgs commit date for revision: $rev"
-                        cat >"$out" <<'JSON'
-                      {"schemaVersion":1,"label":"nixpkgs age","message":"unknown","color":"lightgrey"}
-                      JSON
-                        exit 0
-                      fi
-
-                      # Compute age in days
-                      commit_ts="$(date -u -d "$commit_date" +%s)"
                       now_ts="$(date -u +%s)"
                       age_days="$(( (now_ts - commit_ts) / 86400 ))"
 

@@ -11,15 +11,15 @@
       key = "helix.cachix.org-1:ejp9KQpR1FBI2onstMQ34yogDm4OgU2ru6lIwPvuCVs=";
     }
   ];
-  flake-file.inputs = {
+  tack.inputs = {
     helix.url = "github:spion/helix/textDocument/inlineCompletion";
     catppuccin-helix = {
       url = "github:catppuccin/helix";
-      flake = false;
+      type = "fetch";
     };
     uwu-colors = {
       url = "github:q60/uwu_colors";
-      inputs.nixpkgs.follows = "nixpkgs";
+      follows.nixpkgs = "nixpkgs";
     };
   };
   perSystem.wrappers.packages.helix = true;

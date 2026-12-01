@@ -1,10 +1,9 @@
 { inputs, ... }:
 {
-  flake-file.inputs.dvp = {
+  tack.inputs.dvp = {
     url = "github:Multipixelone/dvp";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
-
   servicePublication.applications.dvp = {
     site = "nyc";
     public = true;

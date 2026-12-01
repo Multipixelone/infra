@@ -23,9 +23,9 @@ let
     builtins.listToAttrs (map parseKV lines);
 in
 {
-  flake-file.inputs.catppuccin-foot = {
+  tack.inputs.catppuccin-foot = {
     url = "github:catppuccin/foot";
-    flake = false;
+    type = "fetch";
   };
   perSystem =
     { pkgs, ... }:

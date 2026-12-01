@@ -38,8 +38,7 @@
   };
 
   config = {
-    flake-file.inputs.files.url = "github:mightyiam/files";
-
+    tack.inputs.files.url = "github:mightyiam/files";
     text.readme.parts.files =
       withSystem (builtins.head config.systems) (psArgs: psArgs.config.files.file)
       |> builtins.attrNames
@@ -117,19 +116,13 @@
         packages.generate-files = pkgs.writeShellApplication {
           name = "generate-files";
           meta.description = "Generate all automatically generated files for this repository";
+          runtimeInputs = [
+            pkgs.git
+            pkgs.jq
+          ];
           text = ''
-            # github:mightyiam/files.
+            ${pkgs.bash}/bin/bash lib/update-pins.sh --check
             ${self'.apps.write-files.program}
-
-            lock_bck=$(mktemp)
-            cp -p flake.lock "$lock_bck"
-
-            ${lib.getExe self'.packages.write-flake}
-
-            # If flake.lock remains unchanged, restore mtime.
-            if cmp -s flake.lock "$lock_bck"; then
-              touch -r "$lock_bck" flake.lock
-            fi
           '';
         };
 

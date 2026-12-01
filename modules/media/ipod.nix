@@ -9,7 +9,6 @@
   perSystem =
     {
       pkgs,
-      inputs',
       config,
       system,
       ...
@@ -62,7 +61,7 @@
           ${lib.getExe' pkgs.systemd "systemctl"} --user start --wait transcode-music playlist-downloader; or fail "transcode/playlist services failed"
 
           if test -f "$IPOD_DIR/.rockbox/playback.log"; and command -q rb-scrobbler
-            set -l LOG_FILE (${lib.getExe inputs'.playlist-download.packages.rb-scrob})
+            set -l LOG_FILE (${lib.getExe inputs.playlist-download.packages.${system}.rb-scrob})
             if not rb-scrobbler -f "$LOG_FILE"
               echo "Warning: scrobble failed, continuing sync..." >&2
             end

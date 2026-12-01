@@ -76,6 +76,10 @@
           }
         },
         {
+          "name": "Check generated Tack pins",
+          "run": "bash lib/update-pins.sh --check"
+        },
+        {
           "name": "Install SSH key",
           "uses": "webfactory/ssh-agent@v0.9.0",
           "with": {

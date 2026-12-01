@@ -1,10 +1,9 @@
 { inputs, ... }:
 {
   imports = [ inputs.treefmt-nix.flakeModule ];
-
-  flake-file.inputs.treefmt-nix = {
+  tack.inputs.treefmt-nix = {
     url = "github:numtide/treefmt-nix";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
 
   perSystem =
@@ -35,6 +34,10 @@
             "*.png"
             "Justfile"
             "LICENSE"
+            # Tack owns the resolver/lock; the inline renderer owns the manifest.
+            ".tack/default.nix"
+            ".tack/pins.lock.json"
+            ".tack/pins.toml"
             "*.fish"
             "**/.gitkeep"
             "**/*.key"

@@ -43,16 +43,53 @@ Built on top of [flake-parts](https://flake.parts/), this setup manages system c
 
 ## Repository Structure
 
-- **`flake.nix`**: Auto-generated entrypoint (do not edit).
-- **`outputs.nix`**: The true flake entry point, imports the module tree.
-- **`modules/`**: Flake-parts modules defining hosts, profiles, and services. Auto-discovered.
+- **[`flake.nix`](flake.nix)**: Static entrypoint. It loads the [Tack resolver](.tack/default.nix) and passes the resolved inputs to [`outputs.nix`](outputs.nix), which imports the flake-parts module tree.
+- **[`modules/`](modules/)**: Auto-discovered modules defining hosts, profiles, services, and their dependencies.
 - **`pkgs/`**: Custom packages and overrides.
 - **`docs/`**: Agent skills and internal documentation.
+
+### Dependency pins
+
+When moving from `flake-file` to Tack, change the dependency declaration, not the module layout. Keep the same flake-parts function or attrset and put `tack.inputs` beside the existing configuration. For example, the pin and its consumer in [wrappers](modules/shell/wrappers.nix) belong in one function:
+
+```nix
+{ inputs, ... }:
+{
+  tack.inputs.wrappers = {
+    url = "git+https://github.com/BirdeeHub/nix-wrapper-modules.git";
+    follows.nixpkgs = "nixpkgs";
+  };
+  imports = [ inputs.wrappers.flakeModules.wrappers ];
+  perSystem = {
+    wrappers.control_type = "build";
+  };
+}
+```
+
+If a file uses explicit `config`, put the declaration at `config.tack.inputs`, like [`config.tack.inputs.home-manager`](modules/configurations/home-manager.nix). Leave its arguments, `let` bindings, `imports`, and other definitions in place. No wrapper, filename suffix, central list, or sidecar is needed.
+
+The [pin collector](lib/inline-pins.nix) reads just the declarations so the manifest can be rendered without a dependency lock. Give each pin one owner and keep its name and fields independent of runtime module arguments such as `inputs`, `lib`, and `config`. The rest of the module can use those arguments as usual.
+
+The [declaration schema](lib/render-pins.nix) requires `url` and accepts `type`, `dir`, `submodules`, `group`, and `follows`. [Foot](modules/shell/terminal/foot.nix) uses `type = "fetch"` for theme files rather than flake outputs. Keep follows explicit: in the example, the upstream `wrappers` flake uses infra's `nixpkgs`. A group selects pins to update together; it does not redirect upstream inputs.
+
+**Update from the repository root** with `just update-pins [NAME_OR_GROUP ...]`. The writer needs Nix, Git, Bash, and jq; a full update also needs access to the private inputs. No separate Tack installation is needed.
+
+- `just update-pins wrappers` updates one existing pin. Pass multiple pin or group names, e.g. `just update-pins catppuccin-foot hyprland-stack`. The writer rejects changes to lock entries outside the selection.
+- `just update-pins` updates all pins. Use the full update to add or remove names or to create a missing lock. A full update can move unrelated pins; review the whole diff.
+- `just update` also regenerates the Firefox add-on pins. `just update-flake` is a compatibility alias for `just update-pins`, not for `just update`.
+
+The [Justfile](Justfile) calls [the pin writer](lib/update-pins.sh). It renders [`.tack/pins.toml`](.tack/pins.toml) from the modules and runs stock Tack 2.0 from a separately pinned nixpkgs release. The result is the canonical [`.tack/pins.lock.json`](.tack/pins.lock.json). A revision bump with unchanged declarations needs only a lock change. Review the diff; commit changed pin files with their source rather than editing the manifest or lock by hand. Stage new source files before Git-backed flake evaluation.
+
+There is no root `flake.lock`. `nix flake update` and native input overrides do not manage these pins; `nix build`, `nix run`, and `nix develop` still consume the usual flake outputs.
+
+To check consistency without updating anything, `just update-pins --check` compares the rendered manifest to the checked-in copy and checks lock names and declared URLs. It does not fetch pins or test builds. The [Forgejo update workflow](modules/ci/forgejo.nix) uses the same writer for pin refreshes. Its update PR allows changes only to the Tack lock and generated Firefox add-ons; change declarations and their generated manifest together in a separate source change.
+
+Binary caches are separate from dependency pins. The static `flake.nix` lists flake-wide substituters and public keys; the [`caches` option](modules/nixpkgs/substituters.nix) feeds the host settings. A change intended for both needs review in both places; neither list is generated from Tack pins.
 
 
 ## Commands
 
-Task execution is managed via `just`.
+Run these recipes from the repository root. For pin and group selectors and the `just update-flake` alias, see [Dependency pins](#dependency-pins).
 
 | Command | Description |
 |---|---|
@@ -85,13 +122,13 @@ Task execution is managed via `just`.
 | `just darwin-perms` | Re-grant macOS Accessibility and Input Monitoring to the hotkey daemon. |
 | `just darwin-bootstrap [host]` | First-time nix-darwin activation on a fresh Mac. |
 | `just debug` | Run rebuild with `--show-trace` for debugging. |
-| `just update` | Update flake lockfile and Firefox addons. |
-| `just update-flake` | Update flake lockfile inputs. |
+| `just update` | Update all Tack pins and regenerate Firefox add-on metadata. |
+| `just update-pins` | See Justfile recipe. |
 | `just update-addons` | Regenerate Firefox addons metadata. |
 | `just history` | Show system profile history. |
 | `just gc` | Garbage collect and wipe old generations. |
 
-> **Note:** Regenerate auto-generated files (like `flake.nix` or this `README.md`) using `nix run .#generate-files`.
+> `nix run .#generate-files` regenerates the `files.file` outputs, including this README and workflow files. Pre-commit runs the writer too. Review the whole diff; this is not the dependency pin writer.
 
 
 ## Wrappers
@@ -106,7 +143,7 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 ## Packages
 
 <details>
-<summary>Packages exposed by this flake (141)</summary>
+<summary>Packages exposed by this flake (138)</summary>
 
 - [`agent-run-long`](https://github.com/Multipixelone/infra/blob/main/modules/shell/ai/agent-run-long.nix) — Run one command with a bounded lifetime and durable private log · `nix run github:Multipixelone/infra#agent-run-long`
 - [`anki-tools`](https://github.com/Multipixelone/infra/blob/main/modules/productivity/anki-tools.nix) — Build .apkg decks and push cards to a running Anki from a shared cards.json schema · `nix run github:Multipixelone/infra#anki-tools`
@@ -246,9 +283,6 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 - [`system`](https://github.com/Multipixelone/infra/blob/main/modules/nix/utils.nix) · `nix run github:Multipixelone/infra#system`
 - [`transparent-cursor-theme`](https://github.com/Multipixelone/infra/blob/main/modules/marin/greetd.nix) — Transparent cursor theme for Cage/Wayland sessions · `nix run github:Multipixelone/infra#transparent-cursor-theme`
 - [`upload-script`](https://github.com/Multipixelone/infra/blob/main/modules/shell/0x0.nix) · `nix run github:Multipixelone/infra#upload-script`
-- `write-flake` — Generate a flake.nix file · `nix run github:Multipixelone/infra#write-flake`
-- `write-inputs` — Generate an inputs.nix expression (for debugging) · `nix run github:Multipixelone/infra#write-inputs`
-- `write-lock` — Detect existing lock file and delegate to the appropriate writer. · `nix run github:Multipixelone/infra#write-lock`
 
 </details>
 

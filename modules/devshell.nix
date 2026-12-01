@@ -1,8 +1,8 @@
 { inputs, config, ... }:
 {
-  flake-file.inputs.make-shell = {
+  tack.inputs.make-shell = {
     url = "github:nicknovitski/make-shell";
-    inputs.flake-compat.follows = "flake-compat";
+    follows.flake-compat = "flake-compat";
   };
   imports = [ inputs.make-shell.flakeModules.default ];
 
@@ -16,6 +16,7 @@
       # This file is generated. Do not edit by hand.
       # Regenerate with: nix run .#generate-files
 
+      watch_file .tack/pins.toml .tack/pins.lock.json
       use flake
       #use flake path:. --impure
 

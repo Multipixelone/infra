@@ -6,11 +6,10 @@
   # to a commit with SBCL 2.4.10 because newer SBCL (>=2.5.10) crashes building
   # its Common Lisp deps via named-readtables ("Bug in readtable iterators",
   # SBCL bug #2134500). Following our unstable nixpkgs reintroduces that break.
-  flake-file.inputs.mac-app-util = {
+  tack.inputs.mac-app-util = {
     url = "github:hraban/mac-app-util";
-    inputs.flake-utils.follows = "flake-utils";
+    follows.flake-utils = "flake-utils";
   };
-
   configurations.darwin.hylia.module = {
     imports = [ inputs.mac-app-util.darwinModules.default ];
     # Also trampoline home-manager-installed GUI apps into ~/Applications.

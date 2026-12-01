@@ -376,7 +376,7 @@ def main():
             "--impure",
             "--raw",
             "--expr",
-            "(builtins.getFlake (toString ./.)).inputs.nixpkgs.outPath",
+            "(import ./.tack).nixpkgs.outPath",
         ],
         cwd=ROOT,
         check=True,

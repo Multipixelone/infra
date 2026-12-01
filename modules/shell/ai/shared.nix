@@ -5,10 +5,10 @@
   ...
 }:
 {
-  config.flake-file.inputs = {
+  config.tack.inputs = {
     mcp-servers-nix = {
       url = "github:natsukium/mcp-servers-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
+      follows.nixpkgs = "nixpkgs";
     };
   };
   options.flake.aiConfig = lib.mkOption {

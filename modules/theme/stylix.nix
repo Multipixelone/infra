@@ -12,17 +12,16 @@ let
   };
 in
 {
-  flake-file.inputs.stylix = {
-    url = "github:danth/stylix";
-    inputs = {
-      flake-parts.follows = "flake-parts";
-      nixpkgs.follows = "nixpkgs";
-      nur.follows = "nur";
-      systems.follows = "systems";
-      tinted-schemes.follows = "tinted-schemes";
+  tack.inputs.stylix = {
+    url = "git+https://github.com/danth/stylix.git";
+    follows = {
+      flake-parts = "flake-parts";
+      nixpkgs = "nixpkgs";
+      nur = "nur";
+      systems = "systems";
+      tinted-schemes = "tinted-schemes";
     };
   };
-
   flake.modules = {
     nixos.base = {
       imports = [

@@ -32,10 +32,9 @@
   #                modules/ci.nix picks up the same PAT over HTTPS basic auth.
   #
   # Hence git+https. Every Nix job installs that rewrite before any nix call.
-  flake-file.inputs.prem-tweet = {
+  tack.inputs.prem-tweet = {
     url = "git+https://github.com/Multipixelone/prem-tweet.git";
   };
-
   configurations.nixos.link.module =
     { config, ... }:
     {

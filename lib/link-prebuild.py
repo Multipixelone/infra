@@ -136,7 +136,16 @@ class Prebuild:
 
     @staticmethod
     def lock_digest():
-        return hashlib.sha256(Path("flake.lock").read_bytes()).hexdigest()
+        digest = hashlib.sha256(b"infra-tack-pins-v1\0")
+        for name in (".tack/pins.toml", ".tack/pins.lock.json"):
+            try:
+                content = Path(name).read_bytes()
+            except OSError as exc:
+                raise Failure(f"could not read dependency pin file {name}") from exc
+            digest.update(name.encode() + b"\0")
+            digest.update(len(content).to_bytes(8, "big"))
+            digest.update(content)
+        return digest.hexdigest()
 
     def check_evidence(self, ledger):
         """Bind preparation to a completed successful controller check.
@@ -246,7 +255,7 @@ class Prebuild:
                 manifest["hosts"][host] = output
             self.clean()
             if self.lock_digest() != manifest["lockDigest"]:
-                raise Failure("lock file changed during preparation")
+                raise Failure("dependency pins changed during preparation")
             self.verify(list(manifest["hosts"].values()), directory)
             manifest["ready"] = True
             manifest["verified"] = time.time()
@@ -459,7 +468,9 @@ class Prebuild:
             with locked(self.runs / run_id / "lock"):
                 m = self.manifest(run_id, sha)
                 if self.lock_digest() != m["lockDigest"]:
-                    raise Failure("checkout lock differs from prepared manifest")
+                    raise Failure(
+                        "checkout dependency pins differ from prepared manifest"
+                    )
                 current = self.discover(self.cfg["defaultBranch"])
                 old = self.discover(self.cfg["deployBranch"])
                 if current != sha:

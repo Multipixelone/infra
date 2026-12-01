@@ -1,14 +1,27 @@
 { inputs, ... }:
 {
-  flake-file.inputs = {
-    zjstatus.url = "github:Multipixelone/zjstatus/feature/inbox-attention-widget";
+  tack.inputs = {
+    zjstatus = {
+      url = "github:Multipixelone/zjstatus/feature/inbox-attention-widget";
+      group = "zellij-plugins";
+    };
     zjstatus-hints = {
       url = "github:b0o/zjstatus-hints";
-      inputs.rust-overlay.follows = "monocle/rust-overlay";
+      follows.rust-overlay = "monocle/rust-overlay";
+      group = "zellij-plugins";
     };
-    monocle.url = "github:Multipixelone/monocle/nix-build";
-    zsm.url = "github:Multipixelone/zsm/nix-build";
-    room.url = "github:Multipixelone/room/reduce-binary-size";
+    monocle = {
+      url = "github:Multipixelone/monocle/nix-build";
+      group = "zellij-plugins";
+    };
+    zsm = {
+      url = "github:Multipixelone/zsm/nix-build";
+      group = "zellij-plugins";
+    };
+    room = {
+      url = "github:Multipixelone/room/reduce-binary-size";
+      group = "zellij-plugins";
+    };
   };
   flake.modules.homeManager.base =
     hmArgs@{

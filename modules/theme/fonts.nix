@@ -5,14 +5,13 @@
   ...
 }:
 {
-  flake-file.inputs = {
+  tack.inputs = {
     apple-fonts.url = "github:Lyndeno/apple-fonts.nix";
     apple-emoji = {
-      url = "github:samuelngs/apple-emoji-ttf/870d48f3ca643552bb757bb299be9f954bdf101a";
-      flake = false;
+      url = "github:samuelngs/apple-emoji-ttf?rev=870d48f3ca643552bb757bb299be9f954bdf101a";
+      type = "fetch";
     };
   };
-
   perSystem =
     { pkgs, ... }:
     {

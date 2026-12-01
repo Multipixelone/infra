@@ -1,9 +1,8 @@
 {
-  flake-file.inputs.lanzaboote = {
+  tack.inputs.lanzaboote = {
     url = "github:nix-community/lanzaboote/v1.0.0";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
-
   flake.modules.nixos.pc =
     { pkgs, ... }:
     {

@@ -36,6 +36,10 @@
           "run": "{\n  echo \"GIT_CONFIG_COUNT=1\"\n  echo \"GIT_CONFIG_KEY_0=url.https://x-access-token:${{ secrets.GH_TOKEN_FOR_UPDATES }}@github.com/.insteadOf\"\n  echo \"GIT_CONFIG_VALUE_0=https://github.com/\"\n} >> \"$GITHUB_ENV\"\n\n# Appended, not assigned: the runner unit already exports NIX_CONFIG\n# with max-jobs and cores, and a plain NIX_CONFIG= here would silently\n# drop those and let CI build at full width. Heredoc form because the\n# value is multi-line.\n{\n  echo \"NIX_CONFIG<<__NIX_CONFIG_EOF__\"\n  printf '%s\\n' \"${NIX_CONFIG:-}\"\n  echo \"access-tokens = github.com=${{ secrets.GH_TOKEN_FOR_UPDATES }}\"\n  echo \"__NIX_CONFIG_EOF__\"\n} >> \"$GITHUB_ENV\"\n"
         },
         {
+          "name": "Check generated Tack pins",
+          "run": "bash lib/update-pins.sh --check"
+        },
+        {
           "name": "Seed pending statuses",
           "run": "set -euo pipefail\n\n# Resolved once, into $GITHUB_ENV, so the pipe consumer in the\n# next step is a plain exec rather than a third `nix run`.\nCI_STATUS_BIN=\"$(nix --accept-flake-config build --no-link --print-out-paths .#forgejo-check-status)/bin/forgejo-check-status\"\necho \"CI_STATUS_BIN=$CI_STATUS_BIN\" >> \"$GITHUB_ENV\"\n\n# The seeded list and the evaluator's --select have to agree,\n# or a check is either seeded and never resolved or resolved\n# and never seeded. Both come off dispatchOnlyChecks here.\nif [ \"${{ github.event_name }}\" = workflow_dispatch ]; then\n  skip='[]'\n  echo 'CI_SELECT=cs: cs' >> \"$GITHUB_ENV\"\nelse\n  skip='[\"configurations/nixos/iso\"]'\n  echo 'CI_SELECT=cs: builtins.removeAttrs cs [\"configurations/nixos/iso\"]' >> \"$GITHUB_ENV\"\nfi\n\nnix --accept-flake-config eval --json .#checks.x86_64-linux --apply builtins.attrNames \\\n  | jq -c --argjson skip \"$skip\" 'map(select(IN($skip[]) | not))' \\\n  | \"$CI_STATUS_BIN\" seed\n"
         },

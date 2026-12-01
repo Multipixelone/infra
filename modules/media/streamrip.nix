@@ -122,9 +122,9 @@ let
     };
 in
 {
-  flake-file.inputs.streamrip = {
+  tack.inputs.streamrip = {
     url = "github:Stensel8/streamrip/dev";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
   nixpkgs.overlays = [
     (_final: prev: {

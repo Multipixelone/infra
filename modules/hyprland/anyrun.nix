@@ -1,13 +1,16 @@
 { inputs, lib, ... }:
 {
-  flake-file.inputs = {
-    anyrun.url = "github:anyrun-org/anyrun";
+  tack.inputs = {
+    anyrun = {
+      url = "github:anyrun-org/anyrun";
+      group = "anyrun-plugins";
+    };
 
-    # upstream n3oney/anyrun-nixos-options is unmaintained and built against
-    # the pre-provider plugin ABI; this fork tracks anyrun-interface 25.12
+    # The fork tracks the current plugin ABI. Its upstream flake leaves nixpkgs implicit.
     anyrun-nixos-options = {
       url = "github:catboylei/anyrun-nixos-options";
-      inputs.nixpkgs.follows = "nixpkgs";
+      type = "fetch";
+      group = "anyrun-plugins";
     };
   };
   caches = [
@@ -23,6 +26,14 @@
         pkgs,
         ...
       }:
+      let
+        # The fork tracks the current plugin ABI. Its flake leaves nixpkgs
+        # implicit, so call the package directly with the same root nixpkgs.
+        anyrunNixosOptions =
+          inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.callPackage
+            "${inputs.anyrun-nixos-options}/package.nix"
+            { };
+      in
       {
         programs.rofi = {
           enable = false;
@@ -65,7 +76,7 @@
               # symbols
               # dictionary
               # websearch
-              inputs.anyrun-nixos-options.packages.${pkgs.stdenv.hostPlatform.system}.default
+              anyrunNixosOptions
             ];
           };
           # thank u fufexan (https://github.com/fufexan/dotfiles/blob/41612095fbebb01a0f2fe0980ec507cf02196392/home/programs/anyrun/style-dark.css)

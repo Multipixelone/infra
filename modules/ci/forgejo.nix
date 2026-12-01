@@ -120,6 +120,11 @@ let
     steps.githubTokenRewrite
   ];
 
+  checkPins = {
+    name = "Check generated Tack pins";
+    run = "bash lib/update-pins.sh --check";
+  };
+
   # One invocation for the whole check set, so the ~50 s of scaffolding a
   # matrix cell used to pay — checkout, key material, fetching
   # nix-fast-build and evaluating the entire flake to resolve ONE attribute —
@@ -214,6 +219,7 @@ in
               steps =
                 sharedPreSteps
                 ++ [
+                  checkPins
                   {
                     name = "Seed pending statuses";
                     # One extra whole-flake `nix eval`, and worth it twice over: it
@@ -329,7 +335,7 @@ in
         # opened its own pull request from the same branch name and the GitHub
         # copy had to be merged back by hand.
         ${updateLockFilePath}.source = pkgs.writers.writeJSON "forgejo-actions-workflow-update-lock.yaml" {
-          name = "Update flake inputs";
+          name = "Update Tack pins";
           on = {
             push.branches = [ repo.defaultBranch ];
             workflow_dispatch = { };
@@ -344,10 +350,9 @@ in
           };
           jobs.update-flake-lock = {
             runs-on = runner.name;
-            # Nothing here builds a host closure — `flake update` is pure
-            # input resolution and the addon generator is one small
-            # derivation — so this stays well inside the runner's slice
-            # even while a build matrix is running beside it.
+            # Nothing here builds a host closure: Tack resolves pins and the
+            # addon generator builds one small derivation. This stays inside
+            # the runner's slice even while a build matrix is running beside it.
             timeout-minutes = 60;
             steps = [
               {
@@ -402,14 +407,17 @@ in
               (steps.installSshKey // { "if" = "\${{ steps.update-gate.outputs.should-run == 'true' }}"; })
               (steps.githubTokenRewrite // { "if" = "\${{ steps.update-gate.outputs.should-run == 'true' }}"; })
               {
-                name = "Update flake.lock";
+                name = "Update Tack pins";
                 "if" = "\${{ steps.update-gate.outputs.should-run == 'true' }}";
+                env.GITHUB_TOKEN = "\${{ secrets.GH_TOKEN_FOR_UPDATES }}";
                 run = ''
+                  set -euo pipefail
                   git fetch origin "+refs/heads/${repo.defaultBranch}:refs/remotes/origin/${repo.defaultBranch}"
                   git switch -C "${updateBranch}" "origin/${repo.defaultBranch}"
                   base_sha="$(git rev-parse "origin/${repo.defaultBranch}")"
                   echo "UPDATE_BASE_SHA=$base_sha" >> "$GITHUB_ENV"
-                  nix ${nixArgs} flake update
+                  bash lib/update-pins.sh
+                  bash lib/update-pins.sh --check
                 '';
               }
               {
@@ -444,16 +452,26 @@ in
                 run = ''
                   set -euo pipefail
 
-                  paths="flake.lock pkgs/firefox-addons/generated.nix"
+                  paths=(.tack/pins.lock.json pkgs/firefox-addons/generated.nix)
+                  if ! git diff --cached --quiet; then
+                    echo "Unexpected pre-staged changes; refusing to publish." >&2
+                    exit 1
+                  fi
+                  if ! git diff --quiet -- . ':(exclude).tack/pins.lock.json' ':(exclude)pkgs/firefox-addons/generated.nix' ||
+                     [ -n "$(git ls-files --others --exclude-standard)" ]; then
+                    echo "Unexpected generated paths; refusing to publish." >&2
+                    exit 1
+                  fi
 
-                  if git diff --quiet -- $paths; then
-                    changed=false
-                  else
+                  changed=false
+                  if ! git diff --quiet -- "''${paths[@]}"; then
                     changed=true
                     git config user.name  "${owner.name}"
                     git config user.email "${owner.email}"
-                    git add -- $paths
-                    git commit -m "chore(deps): update flake inputs and firefox addons"
+                    git diff --name-only -z -- "''${paths[@]}" > "$RUNNER_TEMP/infra-update-paths"
+                    git add -- "''${paths[@]}"
+                    git diff --cached --name-only -z | cmp - "$RUNNER_TEMP/infra-update-paths"
+                    git commit -m "chore(deps): update tack pins and firefox addons"
                   fi
 
                   if [ "$changed" = false ] && [ -z "$PR_INDEX" ]; then
@@ -570,8 +588,8 @@ in
                       builtins.toJSON {
                         head = updateBranch;
                         base = repo.defaultBranch;
-                        title = "chore: update flake.lock";
-                        body = "Scheduled bump of `flake.lock` and the generated Firefox addon pins.";
+                        title = "chore: update tack pins";
+                        body = "Scheduled bump of `.tack/pins.lock.json` and the generated Firefox addon pins.";
                         assignees = [ owner.username ];
                       }
                     }')"

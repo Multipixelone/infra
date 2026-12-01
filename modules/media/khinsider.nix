@@ -3,10 +3,10 @@
   ...
 }:
 {
-  flake-file.inputs.khinsider = {
+  tack.inputs.khinsider = {
     url = "github:Multipixelone/khinsider/nix-build";
-    inputs.nixpkgs.follows = "nixpkgs";
-    inputs.flake-utils.follows = "flake-utils";
+    follows.nixpkgs = "nixpkgs";
+    follows.flake-utils = "flake-utils";
   };
   flake.modules.homeManager.media =
     { pkgs, ... }:

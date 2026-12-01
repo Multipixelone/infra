@@ -4,15 +4,15 @@
   ...
 }:
 {
-  flake-file.inputs = {
+  tack.inputs = {
     bgutil-ytdlp-pot-provider = {
       url = "github:Brainicism/bgutil-ytdlp-pot-provider";
-      flake = false;
+      type = "fetch";
     };
 
     yt-dlp-YTNSigDeno = {
       url = "github:bashonly/yt-dlp-YTNSigDeno";
-      flake = false;
+      type = "fetch";
     };
   };
   flake.modules.homeManager.media =

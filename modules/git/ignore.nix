@@ -16,15 +16,14 @@
     "/.slim/worktrees.json"
     "/.slim/worktrees/"
   ];
-
-  config.flake-file.inputs = {
+  config.tack.inputs = {
     github-gitignore = {
       url = "github:github/gitignore";
-      flake = false;
+      type = "fetch";
     };
     ignoreBoy = {
       url = "github:Ookiiboy/ignoreBoy";
-      inputs.gitignore-repo.follows = "github-gitignore";
+      follows.gitignore-repo = "github-gitignore";
     };
   };
 

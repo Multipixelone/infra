@@ -3,10 +3,10 @@
   ...
 }:
 {
-  flake-file.inputs = {
+  tack.inputs = {
     better-fox = {
       url = "github:yokoffing/Betterfox";
-      flake = false;
+      type = "fetch";
     };
     nur.url = "github:nix-community/NUR";
   };

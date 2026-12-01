@@ -1,13 +1,12 @@
 { inputs, config, ... }:
 {
-  flake-file.inputs.nixos-wsl = {
+  tack.inputs.nixos-wsl = {
     url = "github:nix-community/NixOS-WSL/main";
-    inputs = {
-      nixpkgs.follows = "nixpkgs";
-      flake-compat.follows = "flake-compat";
+    follows = {
+      nixpkgs = "nixpkgs";
+      flake-compat = "flake-compat";
     };
   };
-
   configurations.nixos.minish.module = {
     imports =
       (with config.flake.modules.nixos; [

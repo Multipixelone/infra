@@ -1,7 +1,7 @@
 { inputs, ... }:
 {
-  flake-file.inputs = {
-    nixos-facter-modules.url = "github:numtide/nixos-facter-modules";
+  tack.inputs = {
+    nixos-facter-modules.url = "git+https://github.com/numtide/nixos-facter-modules.git";
     nix-hardware.url = "github:NixOS/nixos-hardware/master";
   };
   flake.modules = {

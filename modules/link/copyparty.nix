@@ -15,11 +15,10 @@ in
   # nixpkgs ships the package but no module, so the module comes from upstream's
   # own flake. It pins nixos-25.05, hence the follows; the module itself takes
   # pkgs from the host, so no overlay is needed.
-  flake-file.inputs.copyparty = {
+  tack.inputs.copyparty = {
     url = "github:9001/copyparty";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
-
   # Published as files.finnrut.is. Three routes rather than one, because
   # anonymous share links only work if Cloudflare Access is bypassed on the
   # prefixes they touch:

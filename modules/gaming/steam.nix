@@ -1,20 +1,22 @@
 { inputs, ... }:
 {
-  flake-file.inputs = {
+  tack.inputs = {
+    # Keep packaging and source aligned; upstream packaging can get ahead of its pinned source.
     millennium = {
-      url = "github:SteamClientHomebrew/Millennium?dir=packages/nix";
-      # Upstream's packaging can move ahead of its pinned source (e.g. the RT3
-      # MILLENNIUM_LINUX_X64 flag), so keep source and packaging on one revision.
-      inputs.millennium-src.follows = "millennium-src";
+      url = "github:SteamClientHomebrew/Millennium";
+      dir = "packages/nix";
+      follows.millennium-src = "millennium-src";
+      group = "steam-integrations";
     };
     millennium-src = {
       url = "github:SteamClientHomebrew/Millennium";
-      flake = false;
+      type = "fetch";
+      group = "steam-integrations";
     };
-
     steam-easygrid = {
       url = "github:luthor112/steam-easygrid";
-      flake = false;
+      type = "fetch";
+      group = "steam-integrations";
     };
   };
   nixpkgs = {

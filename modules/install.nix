@@ -9,15 +9,21 @@
   # the ones nixos-anywhere actually declares are listed — it has no
   # `flake-parts` input, and `nixos-stable` keeps its own pin because it is a
   # stable channel, not this flake's unstable `nixpkgs`.
-  flake-file.inputs.nixos-anywhere = {
-    url = "github:nix-community/nixos-anywhere";
-    inputs = {
-      nixpkgs.follows = "nixpkgs";
-      disko.follows = "disko";
-      treefmt-nix.follows = "treefmt-nix";
+  tack.inputs = {
+    # Keep its separate stable nixpkgs and follow only the inputs it declares.
+    nixos-anywhere = {
+      url = "github:nix-community/nixos-anywhere";
+      follows = {
+        disko = "disko";
+        nixpkgs = "nixpkgs";
+        treefmt-nix = "treefmt-nix";
+      };
+    };
+    disko = {
+      url = "github:nix-community/disko";
+      follows.nixpkgs = "nixpkgs";
     };
   };
-
   # Exposed as an app rather than a package: modules/package-checks.nix turns
   # every `packages` entry into a flake check, and the installer is a tool the
   # operator runs, not an artifact CI should build.

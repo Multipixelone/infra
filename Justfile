@@ -160,10 +160,14 @@ debug:
 	genswitch -v -- --show-trace
 
 [parallel]
-update: update-flake update-addons
+update: update-pins update-addons
 
-update-flake:
-	nix flake update
+alias update-flake := update-pins
+
+# Update all Tack pins, or only the given pin and group names.
+[positional-arguments]
+update-pins *names:
+	bash lib/update-pins.sh "$@"
 
 update-addons:
 	nix run 'git+https://git.sr.ht/~rycee/mozilla-addons-to-nix' \

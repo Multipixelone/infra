@@ -44,7 +44,7 @@ in
               touch "$out"
           '';
     };
-  flake-file.inputs = {
+  tack.inputs = {
     beets-plugins = {
       url = "github:Multipixelone/beets-plugins";
       # inputs.beets-src.follows = "beets-src";
@@ -53,11 +53,11 @@ in
 
     rb-scrobbler = {
       url = "github:Multipixelone/rb-scrobbler/nix-build";
-      inputs.nixpkgs.follows = "nixpkgs";
+      follows.nixpkgs = "nixpkgs";
     };
     euphony = {
       url = "github:Multipixelone/euphony/nix-build";
-      inputs.nixpkgs.follows = "nixpkgs";
+      follows.nixpkgs = "nixpkgs";
     };
     # beets-src = {
     #   url = "github:beetbox/beets";

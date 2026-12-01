@@ -6,6 +6,11 @@
   ...
 }:
 {
+  config.tack.inputs.home-manager = {
+    url = "github:nix-community/home-manager/master";
+    follows.nixpkgs = "nixpkgs";
+  };
+
   options.configurations.homeManager = lib.mkOption {
     type = lib.types.lazyAttrsOf (
       lib.types.submodule {

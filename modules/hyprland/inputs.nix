@@ -1,42 +1,45 @@
 {
-  flake-file.inputs = {
-    hyprland.url = "github:hyprwm/hyprland";
-
+  tack.inputs = {
+    hyprland = {
+      url = "github:hyprwm/hyprland";
+      group = "hyprland-stack";
+    };
     hyprland-plugins = {
       url = "github:hyprwm/hyprland-plugins";
-      inputs.hyprland.follows = "hyprland";
+      follows.hyprland = "hyprland";
+      group = "hyprland-stack";
     };
-
     hyprlock = {
       url = "github:hyprwm/hyprlock";
-      inputs = {
-        hyprgraphics.follows = "hyprland/hyprgraphics";
-        hyprlang.follows = "hyprland/hyprlang";
-        hyprutils.follows = "hyprland/hyprutils";
-        nixpkgs.follows = "hyprland/nixpkgs";
-        systems.follows = "hyprland/systems";
+      follows = {
+        hyprgraphics = "hyprland/hyprgraphics";
+        hyprlang = "hyprland/hyprlang";
+        hyprutils = "hyprland/hyprutils";
+        nixpkgs = "hyprland/nixpkgs";
+        systems = "hyprland/systems";
       };
+      group = "hyprland-stack";
     };
-
     hyprpaper = {
       url = "github:hyprwm/hyprpaper";
-      inputs = {
-        hyprgraphics.follows = "hyprland/hyprgraphics";
-        hyprlang.follows = "hyprland/hyprlang";
-        hyprutils.follows = "hyprland/hyprutils";
-        nixpkgs.follows = "hyprland/nixpkgs";
-        systems.follows = "hyprland/systems";
+      follows = {
+        hyprgraphics = "hyprland/hyprgraphics";
+        hyprlang = "hyprland/hyprlang";
+        hyprutils = "hyprland/hyprutils";
+        nixpkgs = "hyprland/nixpkgs";
+        systems = "hyprland/systems";
       };
+      group = "hyprland-stack";
     };
-
     hypridle = {
       url = "github:hyprwm/hypridle";
-      inputs = {
-        hyprlang.follows = "hyprland/hyprlang";
-        hyprutils.follows = "hyprland/hyprutils";
-        nixpkgs.follows = "hyprland/nixpkgs";
-        systems.follows = "hyprland/systems";
+      follows = {
+        hyprlang = "hyprland/hyprlang";
+        hyprutils = "hyprland/hyprutils";
+        nixpkgs = "hyprland/nixpkgs";
+        systems = "hyprland/systems";
       };
+      group = "hyprland-stack";
     };
   };
 }

@@ -2,6 +2,7 @@
   lib,
   stdenv,
   src,
+  rev,
   callPackage,
   cmake,
   ninja,
@@ -61,7 +62,7 @@ let
 in
 stdenv.mkDerivation {
   pname = "lichii";
-  version = "125-unstable-${builtins.substring 0 7 src.rev}";
+  version = "125-unstable-${builtins.substring 0 7 rev}";
   inherit src;
 
   strictDeps = true;
@@ -126,7 +127,7 @@ stdenv.mkDerivation {
   ]) dependencies;
 
   postPatch = ''
-    printf '%s\n' '${src.rev}' > GIT-COMMIT
+    printf '%s\n' '${rev}' > GIT-COMMIT
     printf '%s\n' 'nx2' > GIT-REFSPEC
     printf '%s\n' 'build-125' > GIT-TAG
   '';

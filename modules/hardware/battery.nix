@@ -1,9 +1,8 @@
 {
-  flake-file.inputs.auto-cpufreq = {
+  tack.inputs.auto-cpufreq = {
     url = "github:AdnanHodzic/auto-cpufreq";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
-
   flake.modules = {
     nixos.laptop = {
       imports = [

@@ -1,11 +1,11 @@
 {
-  flake-file.inputs.nix-minecraft = {
+  tack.inputs.nix-minecraft = {
     # The maintained nix-minecraft repository (Infinidim-Enterprises is a 404).
     url = "github:Infinidoge/nix-minecraft";
-    inputs = {
-      nixpkgs.follows = "nixpkgs";
-      systems.follows = "systems";
-      flake-compat.follows = "flake-compat";
+    follows = {
+      nixpkgs = "nixpkgs";
+      systems = "systems";
+      flake-compat = "flake-compat";
     };
   };
 }

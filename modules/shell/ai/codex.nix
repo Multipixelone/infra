@@ -4,14 +4,13 @@
   ...
 }:
 {
-  flake-file.inputs.codex-nix = {
+  tack.inputs.codex-nix = {
     url = "github:SecBear/codex-nix";
-    inputs = {
-      flake-parts.follows = "flake-parts";
-      nixpkgs.follows = "nixpkgs";
+    follows = {
+      flake-parts = "flake-parts";
+      nixpkgs = "nixpkgs";
     };
   };
-
   # OpenAI Codex — terminal coding agent, the OpenAI counterpart to Claude
   # Code. Apache-2.0, so no unfree allowlisting needed. Both packages
   # support aarch64-darwin, so this lands on the Mac (hylia) via the

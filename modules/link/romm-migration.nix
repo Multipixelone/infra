@@ -370,7 +370,7 @@
             "media/romm-api-token.age".publicKeys = users ++ systems;
             agenix -e media/romm-api-token.age    # the rmm_... token, one line
 
-          then push, and here: nix flake update secrets && colmena apply.
+          then push, and here: just update-pins secrets && colmena apply.
           EOF
             exit 1
           }

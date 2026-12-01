@@ -3,19 +3,6 @@
   ...
 }:
 {
-  flake-file.inputs = {
-    # caveman = {
-    #   url = "github:JuliusBrussee/caveman";
-    #   flake = false;
-    # };
-    # claude-code-src = {
-    #   url = "github:anthropics/claude-code";
-    #   flake = false;
-    # };
-    # claude-code-pkg = {
-    #   url = "github:ryoppippi/nix-claude-code";
-    # };
-  };
   nixpkgs.config.allowUnfreePackages = [ "claude-code" ];
   flake.modules.homeManager.base =
     # { pkgs, ... }:

@@ -1,13 +1,12 @@
 { inputs, ... }:
 {
-  flake-file.inputs.git-hooks = {
+  tack.inputs.git-hooks = {
     url = "github:cachix/git-hooks.nix";
-    inputs = {
-      flake-compat.follows = "flake-compat";
-      nixpkgs.follows = "nixpkgs";
+    follows = {
+      flake-compat = "flake-compat";
+      nixpkgs = "nixpkgs";
     };
   };
-
   imports = [ inputs.git-hooks.flakeModule ];
 
   gitignore = [ "/.pre-commit-config.yaml" ];

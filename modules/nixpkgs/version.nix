@@ -1,5 +1,9 @@
 { inputs, ... }:
 {
+  tack.inputs = {
+    nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
+  };
+
   # colmena re-evaluates each node through eval-config.nix's default `lib`, which
   # lacks the flake version-info overlay that `nixpkgs.lib.nixosSystem` carries.
   # Left to their defaults these two options resolve to `pre-git`/null on the

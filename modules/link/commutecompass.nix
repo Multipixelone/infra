@@ -1,9 +1,8 @@
 { inputs, ... }:
 {
-  flake-file.inputs.commutecompass = {
+  tack.inputs.commutecompass = {
     url = "github:Multipixelone/commutecompass";
   };
-
   configurations.nixos.link.module =
     {
       config,

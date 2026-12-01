@@ -1,4 +1,9 @@
 {
+  tack.inputs = {
+    # All four upstream systems; the perSystem list below is infra-specific.
+    systems.url = "github:nix-systems/default";
+  };
+
   systems = [
     "x86_64-linux"
     "aarch64-linux"

@@ -1,9 +1,9 @@
 { inputs, withSystem, ... }:
 {
-  flake-file.inputs = {
+  tack.inputs = {
     noctalia = {
-      url = "github:noctalia-dev/noctalia-shell";
-      inputs.nixpkgs.follows = "nixpkgs";
+      url = "git+https://github.com/noctalia-dev/noctalia-shell.git";
+      follows.nixpkgs = "nixpkgs";
     };
   };
   perSystem =

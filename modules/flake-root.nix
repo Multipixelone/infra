@@ -3,7 +3,7 @@
   ...
 }:
 {
-  flake-file.inputs.flake-root.url = "github:srid/flake-root";
+  tack.inputs.flake-root.url = "github:srid/flake-root";
   imports = [
     inputs.flake-root.flakeModule
   ];

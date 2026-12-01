@@ -3,11 +3,10 @@
   ...
 }:
 {
-  flake-file.inputs.spicetify-nix = {
+  tack.inputs.spicetify-nix = {
     url = "github:Gerg-L/spicetify-nix";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
-
   nixpkgs.config.allowUnfreePackages = [ "spotify" ];
   flake.modules.homeManager.gui = {
     # themable spotify

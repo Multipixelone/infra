@@ -36,7 +36,9 @@ class PrebuildTests(unittest.TestCase):
         self.git("config", "user.name", "Offline test")
         self.git("config", "user.email", "offline@example.invalid")
         self.git("config", "commit.gpgsign", "false")
-        Path("flake.lock").write_text("{}\n")
+        Path(".tack").mkdir()
+        Path(".tack/pins.toml").write_text("[tack]\nrecomposable = true\n")
+        Path(".tack/pins.lock.json").write_text("{}\n")
         self.sha = self.commit("initial")
         self.remote = str(self.root / "remote.git")
         self.git("push", self.remote, "HEAD:refs/heads/main")
@@ -141,8 +143,10 @@ class PrebuildTests(unittest.TestCase):
                 self.assertRaises(p.Failure),
             ):
                 self.helper.prepare(self.sha)
-        Path("flake.lock").write_text("changed")
-        with self.assertRaises(p.Failure):
+        Path(".tack/pins.toml").write_text("[tack]\nrecomposable = false\n")
+        with self.assertRaisesRegex(
+            p.Failure, "tracked checkout or submodules are dirty"
+        ):
             self.helper.prepare(self.sha)
         self.assertIsNone(self.deploy())
 
@@ -351,6 +355,27 @@ class PrebuildTests(unittest.TestCase):
         self.assertEqual(
             links, {host: os.readlink(roots / host) for host in self.cfg["hosts"]}
         )
+
+    def test_promotion_rejects_changes_to_either_dependency_pin_file(self):
+        run_id = self.prepared()
+        for name in (".tack/pins.toml", ".tack/pins.lock.json"):
+            with self.subTest(name=name):
+                path = Path(name)
+                original = path.read_bytes()
+                try:
+                    path.write_bytes(original + b"\n")
+                    # Bypass only the dirty checkout gate to exercise the
+                    # prepared manifest's independent pin check.
+                    with (
+                        patch.object(self.helper, "clean"),
+                        self.assertRaisesRegex(
+                            p.Failure, "checkout dependency pins differ"
+                        ),
+                    ):
+                        self.helper.promote(self.sha, run_id)
+                    self.assertIsNone(self.deploy())
+                finally:
+                    path.write_bytes(original)
 
     def test_old_completion_after_new_and_default_advance(self):
         first_sha = self.sha

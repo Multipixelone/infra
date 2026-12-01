@@ -5,11 +5,10 @@
   ...
 }:
 {
-  flake-file.inputs.nixos-generators = {
+  tack.inputs.nixos-generators = {
     url = "github:nix-community/nixos-generators";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
-
   configurations.nixos.iso.module = {
     hardware.graphics.enable = true;
     # installation-cd-graphical-calamares-plasma6.nix pulls in ZFS support

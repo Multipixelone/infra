@@ -13,7 +13,7 @@ let
   webPort = 8083;
 in
 {
-  flake-file.inputs.calibre-plugins.url = "github:nydragon/calibre-plugins";
+  tack.inputs.calibre-plugins.url = "github:nydragon/calibre-plugins";
   flake.modules.homeManager.gui =
     { pkgs, lib, ... }:
     let

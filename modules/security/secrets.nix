@@ -7,19 +7,18 @@ let
   };
 in
 {
-  flake-file.inputs = {
+  tack.inputs = {
     secrets = {
       url = "git+ssh://git@github.com/Multipixelone/nix-secrets.git";
-      flake = false;
+      type = "fetch";
     };
     agenix = {
       url = "github:ryantm/agenix";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
+      follows = {
+        nixpkgs = "nixpkgs";
       };
     };
   };
-
   flake.modules = {
     nixos.base = {
       imports = [

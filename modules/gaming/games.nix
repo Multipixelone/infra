@@ -9,12 +9,12 @@
       key = "nix-gaming.cachix.org-1:nbjlureqMbRAxR1gJ/f3hxemL9svXaZF/Ees8vCUUs4=";
     }
   ];
-  flake-file.inputs = {
+  tack.inputs = {
     nix-gaming = {
       url = "github:fufexan/nix-gaming";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        flake-parts.follows = "flake-parts";
+      follows = {
+        nixpkgs = "nixpkgs";
+        flake-parts = "flake-parts";
       };
     };
   };

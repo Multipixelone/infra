@@ -18,8 +18,7 @@ in
   nixpkgs.config.allowUnfreePackages = [
     "google-chrome"
   ];
-
-  flake-file.inputs.roomieorder = {
+  tack.inputs.roomieorder = {
     url = "github:Multipixelone/roomieorder";
   };
 

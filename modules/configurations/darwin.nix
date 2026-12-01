@@ -24,11 +24,10 @@
     '';
   };
 
-  config.flake-file.inputs.nix-darwin = {
+  config.tack.inputs.nix-darwin = {
     url = "github:nix-darwin/nix-darwin/master";
-    inputs.nixpkgs.follows = "nixpkgs";
+    follows.nixpkgs = "nixpkgs";
   };
-
   config.flake = {
     darwinConfigurations = lib.flip lib.mapAttrs config.configurations.darwin (
       _name: { module, ... }: inputs.nix-darwin.lib.darwinSystem { modules = [ module ]; }

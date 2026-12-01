@@ -1,13 +1,12 @@
 { inputs, ... }:
 {
-  flake-file.inputs.statix = {
+  tack.inputs.statix = {
     url = "github:molybdenumsoftware/statix";
-    inputs = {
-      flake-parts.follows = "flake-parts";
-      nixpkgs.follows = "nixpkgs";
+    follows = {
+      flake-parts = "flake-parts";
+      nixpkgs = "nixpkgs";
     };
   };
-
   nixpkgs.overlays = [ (import "${inputs.statix}/overlay.nix") ];
 
   perSystem = {
