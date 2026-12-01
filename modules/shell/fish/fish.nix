@@ -147,34 +147,35 @@
             if test "$TERM" != "dumb"
               ${getExe pkgs.zellij} setup --generate-completion fish | source
             end
-            if status is-interactive
-                  if type -q zellij
-                      # Update the zellij tab name with the current process name or pwd.
-                      function zellij_tab_name_update_pre --on-event fish_preexec
-                          if set -q ZELLIJ
-                              set -l cmd_line (string split " " -- $argv)
-                              set -l process_name $cmd_line[1]
-                              if test -n "$process_name" -a "$process_name" != "z"
-                                  command zellij action rename-tab $process_name >/dev/null 2>&1 &
-                                  if test "$process_name" = "hx"
-                                    command zellij action switch-mode locked >/dev/null 2>&1 &
-                                  end
-                              end
-                          end
-                      end
+            if status is-interactive; and type -q zellij
+                function __helix_zellij_mode --argument-names mode
+                    # Wait for the mode change so a quick hx exit can't overtake the lock.
+                    ${getExe' pkgs.coreutils "timeout"} --kill-after=1s 2s zellij action switch-mode $mode </dev/null >/dev/null 2>&1
+                end
 
-                      function zellij_tab_name_update_post --on-event fish_postexec
-                          if set -q ZELLIJ
-                              set -l cmd_line (string split " " -- $argv)
-                              set -l process_name $cmd_line[1]
-                              command zellij action switch-mode normal >/dev/null 2>&1 &
-                              if test "$process_name" = "z"
-                                  command zellij action rename-tab (prompt_pwd) >/dev/null 2>&1 &
-                              end
-                          end
-                      end
-                  end
-              end
+                function zellij_tab_name_update_pre --on-event fish_preexec
+                    set -q ZELLIJ; or return
+                    printf '%s\n' "$argv[1]" | read --local --array --tokenize words
+                    set -l process_name $words[1]
+                    if test -n "$process_name"; and test "$process_name" != z
+                        command zellij action rename-tab $process_name >/dev/null 2>&1 &
+                    end
+                    if test "$process_name" = hx
+                        __helix_zellij_mode locked
+                    end
+                end
+
+                function zellij_tab_name_update_post --on-event fish_postexec
+                    set -q ZELLIJ; or return
+                    printf '%s\n' "$argv[1]" | read --local --array --tokenize words
+                    switch "$words[1]"
+                        case hx
+                            __helix_zellij_mode normal
+                        case z
+                            command zellij action rename-tab (prompt_pwd) >/dev/null 2>&1 &
+                    end
+                end
+            end
           '';
           functions = {
             __done_notify_zellij = ''
