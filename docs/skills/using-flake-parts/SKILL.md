@@ -16,7 +16,9 @@ Flake-parts is a framework that applies the NixOS module system to flake organiz
 
 ## Structure with mkFlake
 
-Flake-parts organizes flakes into logical sections:
+This example shows a standalone flake with native inputs. For infra's static
+entrypoint and Tack declarations, see [this repository's pattern](#this-repositorys-pattern-import-tree).
+Flake-parts organizes outputs into logical sections:
 
 ```nix
 {
@@ -422,21 +424,18 @@ args: { }  # Won't receive special arguments
 
 ## This Repository's Pattern (import-tree)
 
-This repo uses `import-tree` instead of explicit `imports = [ ./module1.nix ./module2.nix ]`:
+Infra's static `flake.nix` passes Tack-resolved `inputs` to flake-parts. Keep
+modules in the normal `import-tree` layout; no separate list of pin owners is
+needed. Discovery skips names starting with `_`. Stage new source files before
+Git-backed flake evaluation.
 
-```nix
-# flake.nix
-imports = [ (inputs.import-tree ./modules) ];
-```
-
-`import-tree` recursively discovers and imports every `.nix` file under `modules/`. This means:
-
-- **No imports list to update** when adding a new module file
-- **Files are automatically included** as long as they're git-tracked
-- New files must be `git add`-ed before the flake sees them
-- Module conflicts (duplicate `config` values) surface at eval time, not at file add time
-
-This is different from standard flake-parts where you explicitly list imports.
+A pin declaration is an ordinary flake-parts option. In
+[wrappers](../../../modules/shell/wrappers.nix), `tack.inputs.wrappers` belongs
+beside `imports` and `perSystem` in the result of `{ inputs, ... }: ...`. If the
+module uses explicit `config` and `options`, put the pin under `config.tack.inputs`
+as in [Home Manager](../../../modules/configurations/home-manager.nix). Keep
+runtime module arguments out of the pin value: the
+[pin collector](../../../lib/inline-pins.nix) reads it before those inputs exist.
 
 ## Escalation
 

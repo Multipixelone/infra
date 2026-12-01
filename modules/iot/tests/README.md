@@ -11,27 +11,35 @@ are the pinned HA implementation.
 
 ## Reproduce
 
-From the worktree root, first resolve the installed closure:
+From the worktree root, first resolve the paths for this checkout. The flake
+exports the host configuration; the root nixpkgs source comes from the Tack
+resolver, not the native flake input set. Offline evaluation requires the
+pinned sources to be available locally; an evaluated output path is not proof
+that the HA package is installed.
 
 ```sh
 agent-run-long --label commute-test-package --timeout 5m -- \
   nix eval --offline --impure --json --expr \
-  'let f = builtins.getFlake (toString ./.); in { nixpkgs = toString f.inputs.nixpkgs.outPath; package = f.nixosConfigurations.iot.config.services.home-assistant.finalPackage.outPath; }'
+  'let f = builtins.getFlake (toString ./.); in { nixpkgs = (import ./.tack).nixpkgs.outPath; package = f.nixosConfigurations.iot.config.services.home-assistant.finalPackage.outPath; }'
 ```
 
-The closure used during implementation is:
+Set `HA_PACKAGE` and `NIXPKGS_SOURCE` to the returned `package` and `nixpkgs`
+paths and `HA_PYTHON` to the interpreter from that installed HA wrapper. The
+harness requires both the imported HA and nixpkgs' `home-assistant.version`
+to be `2026.10.2`. If the current pin no longer matches, report the mismatch;
+do not substitute an old store path and claim a result for this checkout.
+
+```sh
+agent-run-long --label commute-runtime --timeout 5m -- \
+  "$HA_PYTHON" modules/iot/tests/commute_runtime_test.py \
+  --ha-package "$HA_PACKAGE" --nixpkgs "$NIXPKGS_SOURCE"
+```
+
+For comparison, the recorded pre-Tack closure was:
 
 - HA: `/nix/store/a1f50c1hahn3gmyfdm7rnw9yfyisgihz-homeassistant-2026.10.2`
 - Python: `/nix/store/xahxrjs30p3mw0a42bqg9ikgkikskw8m-python3-3.14.8/bin/python3.14`
 - nixpkgs: `/nix/store/6nwzgfvznah5rg192x0hnl5ykchdgi59-source`
-
-```sh
-agent-run-long --label commute-runtime --timeout 5m -- \
-  /nix/store/xahxrjs30p3mw0a42bqg9ikgkikskw8m-python3-3.14.8/bin/python3.14 \
-  modules/iot/tests/commute_runtime_test.py \
-  --ha-package /nix/store/a1f50c1hahn3gmyfdm7rnw9yfyisgihz-homeassistant-2026.10.2 \
-  --nixpkgs /nix/store/6nwzgfvznah5rg192x0hnl5ykchdgi59-source
-```
 
 Use `--capture-only` to check Nix capture separately; `--test TEST_METHOD`
 (repeatable) selects focused harness cases while writers are still working.
@@ -79,8 +87,10 @@ HA 2026.10.2 (exit 0, 105.480 seconds) on the reconciled integration based on
 The log is `/tmp/opencode/agent-run-long.commute-final-runtime.VnnjaSrJBu/output.log`.
 These offline results do not establish deployment or audibility.
 
-The real iot/link/app scoped evaluation also passed with `--no-write-lock-file`
-and a local input override. Its non-secret result is
+In that pre-Tack checkout, the real iot/link/app scoped evaluation also passed
+with `--no-write-lock-file` and a local native flake-input override. These were
+conditions of the recorded run, not a procedure for overriding a Tack pin.
+Its non-secret result is
 `/tmp/opencode/commute-validator/real-scoped-modules.json`; the exact evaluation
 expression is preserved in `scoped-apply.nix` alongside it. This verifies the
 real app module/package source, daemon and timer, legacy contract, effective
@@ -94,12 +104,14 @@ repeated dashboard `services` keys. They were not silently repaired as part of
 this feature. Full infra checks and host builds remain CI work; no live HA
 instance or devices were contacted.
 
-The copied input pin is still `3fa0c8d`, predating app commit `0336257` with this
-feature. Offline integration should use the local app input override; do not
-commit a local filesystem path or treat the existing pin as activation-ready.
-A portable compatible app revision must be published and pinned separately
-before rollout. Existing `prep_advance_minutes = 17` is preserved for calendar
-and fallback only, never subtracted from explicit manual deadlines.
+That integration compared the copied `3fa0c8d` pin with local app commit
+`0336257`; it is not a validation of the app pin in today's checkout. Read
+`commutecompass.rev` in `.tack/pins.lock.json` for the selected revision. If a
+new app revision is needed, publish it first, run `just update-pins commutecompass`
+in infra, and check the resulting lock before testing. Do not commit a local
+filesystem path or infer activation readiness from a pin change. Existing
+`prep_advance_minutes = 17` is for calendar and fallback only, never subtracted
+from explicit manual deadlines.
 
 ## Known coverage limitations
 
@@ -121,10 +133,11 @@ and fallback only, never subtracted from explicit manual deadlines.
   trigger fires on (re)start; `Runtime.tick()` advances the patched clock and
   fires HA's due `time_pattern` timers. Other tests call
   `script.commute_alarm_reconcile` directly.
-- The daemon is not run; status/terminal payloads are synthetic fixtures matching
-  the commutecop `alarm-ha-contract.md` schema. Terminal `reason` values follow
-  the pinned daemon (`adfc665`, `_cancellation_reason`: `schedule_cleared`,
-  `schedule_replaced`), not the newer commutecop HEAD. A full second-ring lifecycle and
-  daemon-side snoozed state are only represented by fixture transitions.
+- The daemon is not run. Status/terminal payloads are synthetic fixtures based
+  on the commutecop `alarm-ha-contract.md` schema. The `schedule_cleared` and
+  `schedule_replaced` reasons were taken from `_cancellation_reason` at app
+  revision `adfc665`; the tests do not discover them from the current Tack pin
+  or upstream HEAD. A full second-ring lifecycle and daemon-side snoozed state
+  are only represented by fixture transitions.
 - Device services (WLED, notify, media) are intercepted; real device behaviour,
   Companion app delivery and HA HTTP/frontend rendering are out of scope.

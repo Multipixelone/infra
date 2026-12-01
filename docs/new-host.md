@@ -164,14 +164,17 @@ top. It happens in the private `nix-secrets` repository, not here.
    `-r` re-encrypts every secret to its current recipient list. Review that
    private change independently before pushing.
 
-5. Bump the pin in this repository so the re-keyed files are the ones deployed:
+5. After the reviewed re-key commit is pushed, use a checkout with read access
+   to the private repository. From the infra root, update only its `secrets` pin:
 
    ```
-   nix flake update secrets
+   just update-pins secrets
    ```
 
-   Commit `flake.lock`. Until this lands, deploys still ship the old ciphertext
-   and the new host still cannot decrypt.
+   Check that `secrets.rev` in `.tack/pins.lock.json` is the intended private
+   commit and no other pin moved. Commit the reviewed lock change in infra;
+   do not copy ciphertext or private configuration here. A deploy using the
+   old pin still ships the old ciphertext and the new host still cannot decrypt.
 
 ## 6. Pin the host key for `known_hosts`
 
@@ -225,7 +228,7 @@ sufficient.
 - [ ] Real `nixos-facter` report committed
 - [ ] Host public key enrolled in `nix-secrets` `systems` **and** in every
       host-narrowed secret it consumes; `agenix -r` run
-- [ ] `flake.lock` bumped for `secrets` in this repository
+- [ ] `.tack/pins.lock.json` records the reviewed `secrets` revision in this repository
 - [ ] Same public key recorded as `hosts.<name>.sshHostKey`
 - [ ] `deployable = true`, `just colmena-build` clean, then first apply
 - [ ] Secrets present under `/run/agenix` on the target after the apply

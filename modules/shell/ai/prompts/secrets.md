@@ -191,7 +191,7 @@ calls approval-gated; never introduce broad agenix/generator auto-allow rules.
 - Report exactly which rules/ciphertext changed. The user reviews, commits, and
   pushes the intended private files. Never recommend broad staging.
 - The sibling checkout is not the pinned `inputs.secrets`. Give the user or
-  authorized infra implementer `nix flake update secrets` from infra and require
+  authorized infra implementer `just update-pins secrets` from infra and require
   lockfile-diff review; do not run it yourself.
 - Verify against the locked input, not just local existence. New infra source
   files need staging before Git-backed flake evaluation. Never manually edit

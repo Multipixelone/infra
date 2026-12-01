@@ -519,11 +519,13 @@ stages pass:
    generated-artifact checks, treefmt, OpenTofu formatting/validation, gitleaks,
    and relevant flake checks.
 2. Build and deploy Nix/Colmena changes for proxy hosts, certificates,
-   firewalls, health probes, and Blocky DNS. Follow repository conventions:
-   generated `flake.nix` is never edited, input changes are regenerated with
-   `nix run .#write-flake` (or `nix run .#generate-files`), and remote NixOS
-   application uses Colmena/`just` rather than bare `nix build` or
-   `nixos-rebuild`.
+   firewalls, health probes, and Blocky DNS. Deploy the reviewed pins; do not
+   refresh dependencies during a cutover. Prepare any pin update separately
+   with `just update-pins` (optionally scoped to existing pins). If a declaration
+   changes, edit its owning module, not `.tack/pins.toml`. Review the generated
+   manifest and `.tack/pins.lock.json` before deployment.
+   `nix run .#generate-files` writes publication artifacts, not dependency pins.
+   Use Colmena/`just` for remote application, not bare `nix build` or `nixos-rebuild`.
 3. Re-evaluate or verify the exact artifact used for OpenTofu, acquire the
    remote state lock, show a reviewable plan, and apply Cloudflare changes.
 4. Run internal and external smoke tests for every affected route.

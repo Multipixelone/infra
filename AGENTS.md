@@ -1,14 +1,15 @@
 # Agent traps
 
-- Never manually edit `flake.nix`: change `flake-file` declarations in modules, then run
-  `nix run .#write-flake`.
+- Declare dependencies under `tack.inputs` alongside existing module config
+  (or `config.tack.inputs` when using explicit `config`). Use `just update-pins` to
+  regenerate `.tack/pins.toml` and update `.tack/pins.lock.json`. `flake.nix`
+  is a static entrypoint. Keep follows explicit; blanket auto-follows caused
+  lock churn.
 - `README.md` is generated from `text.readme` contributions. Edit its Nix
-  sources instead. `nix run .#generate-files` rewrites all `files.file` outputs
-  and `flake.nix`; pre-commit also runs this generator, so review its diffs.
+  sources instead. `nix run .#generate-files` rewrites `files.file` outputs;
+  pre-commit also runs this generator, so review its diffs.
 - Stage new source files before evaluation or regeneration. Git-backed flakes
   exclude untracked files even when imports discover files automatically.
-- Keep input follows explicit. Do not reintroduce `allfollow` or
-  `nix-auto-follow`; they caused lock churn.
 - Never run `nix build` without an explicit installable, and never run
   `nixos-rebuild`.
 - For boot logs on any systemd host, run `sudo journalctl --list-boots` on the affected machine, then `sudo journalctl -b BOOT_ID -o short-monotonic > ~/boot-debug.log` (add `-k` for kernel-only logs); persistent journals live in `/var/log/journal` when enabled, but very early freezes may leave no saved log.

@@ -36,8 +36,11 @@ state and user requirements):
 
 ## Choose the location
 
-`import-tree` auto-imports every `.nix` file under `modules/`. Confirm current
-layout from source; do not trust a remembered host directory map.
+`outputs.nix` discovers modules through `import-tree`, skipping names starting
+with `_`. If the service owns a pin, add `tack.inputs` beside its existing
+configuration (`config.tack.inputs` in explicit-config modules). See the
+[infra navigation guide](../infra-navigation/SKILL.md#how-modules-load).
+Confirm current layout from source; do not trust a remembered host directory map.
 
 - **One host**: `modules/<host>/<service>.nix` declaring
   `configurations.nixos.<host>.module` (see `modules/marin/`, `modules/link/`).

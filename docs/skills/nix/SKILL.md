@@ -57,8 +57,10 @@ agent-run-long --label nh-os-build-local --timeout 30m -- nh os build --no-nom -
 
 ```
 /home/tunnel/Documents/Git/infra/
-├── flake.nix              # Flake entrypoint + inputs
-├── flake.lock             # Locked dependencies
+├── flake.nix              # Static entrypoint; loads .tack and calls outputs.nix
+├── outputs.nix            # Passes resolved inputs to flake-parts
+├── .tack/pins.toml        # Generated from tack.inputs in owning modules
+├── .tack/pins.lock.json   # Canonical root dependency lock
 ├── Justfile               # Common commands (deploy, colmena-apply, etc.)
 ├── modules/               # Primary flake-parts module tree (auto-imported via import-tree)
 │   ├── hosts.nix          # Host metadata registry (roles, WireGuard, addresses)
@@ -312,12 +314,30 @@ nix run .#<app>
 # Build package (use /tmp to avoid result symlink in repo)
 nix build .#<package> -o /tmp/result
 
-# Update flake inputs
-nix flake update
+# Refresh one existing root pin (or pass several pin/group names)
+just update-pins wrappers
+just update-pins catppuccin-foot hyprland-stack
 
-# Update specific input
-nix flake update <input-name>
+# Refresh all root pins; required if adding/removing a pin name
+just update-pins
 ```
+
+Run these updates from the infra root. The [writer](../../../lib/update-pins.sh)
+renders `.tack/pins.toml` from `tack.inputs` declarations and runs stock Tack 2.0
+to update `.tack/pins.lock.json`. Review changed declarations, manifest and lock
+together. To list the group names available in this checkout, use
+`rg '^group = ' .tack/pins.toml | sort -u`. Groups select pins to refresh;
+they do not add follows. `just update-flake` is an alias for `just update-pins`;
+`just update` updates all pins **and** the Firefox add-on metadata.
+
+There is no root `flake.lock` or native root input graph to update. For the
+locked nixpkgs source, for example, use `(import ./.tack).nixpkgs.outPath` in a
+repository-root Nix expression. `builtins.getFlake` still exposes host outputs,
+not the Tack pins as native flake inputs. Modules receive the resolved `inputs`
+from `outputs.nix`. Upstream flakes can still have their own locks; keep any
+follows explicit in the owning pin declaration. For a `type = "fetch"` pin,
+use `inputs.<name>` as a source path. If the package also needs the revision,
+use `pinMetadata.<name>.rev` as [Lichii](../../../modules/gaming/lichii.nix) does.
 
 ## Nix Language Patterns
 
@@ -473,14 +493,20 @@ networking = {
 
 ## Flake-Parts Patterns (this repo)
 
-This repo uses `import-tree` to auto-import all `.nix` files under `modules/`:
+[`outputs.nix`](../../../outputs.nix) uses `import-tree` for runtime discovery.
+Keep the same flake-parts function or attrset when adding a pin. Put
+`tack.inputs.<name>` beside `perSystem`, `imports`, or `flake` as appropriate;
+in a module that sets `config` explicitly, use `config.tack.inputs.<name>`.
+No wrapper or new file is needed.
 
-```nix
-# flake.nix
-imports = [ (inputs.import-tree ./modules) ];
-```
-
-**This means any `.nix` file added to `modules/` is automatically included — no manual import needed.**
+[Foot](../../../modules/shell/terminal/foot.nix) shows the distinction: the
+`catppuccin-foot` declaration needs only a URL and `type = "fetch"`, while the
+module's `let` uses `inputs.catppuccin-foot` to read the theme. Keep pin names
+and values independent of runtime module arguments so the
+[collector](../../../lib/inline-pins.nix) can read them without a lock. See
+[wrappers](../../../modules/shell/wrappers.nix) for an explicit child follow
+and [the renderer](../../../lib/render-pins.nix) for accepted fields. Discovery
+skips names starting with `_`; stage new files before Git-backed evaluation.
 
 ### Host-Specific Modules
 
@@ -545,7 +571,7 @@ ls $(nix build nixpkgs#<pkg> --print-out-paths --no-link)/bin/
 2. **Use `lib.mkForce`** sparingly (only when truly necessary)
 3. **Prefer `lib.mkIf`** over inline conditionals for clarity
 4. **Use SRI hashes** (`sha256-...`) not old hex format
-5. **Pin flake inputs** for reproducibility
+5. **Pin root dependencies with Tack**; keep follows explicit in the owning module
 6. **Use overlays** for package modifications, not inline overrides
 7. **Separate concerns**: system config in `modules/`, user config in `home/`
 8. **Keep build links out of the checkout** — use `--no-link`, or an explicit `-o /tmp/opencode/<name>` when a link is needed
@@ -567,6 +593,6 @@ For simple "where is X?" questions, use the `infra-navigation` skill or delegate
 - `environment.systemPackages` is system-wide, `home.packages` is per-user
 - **Package not found**: Try different names (`ripgrep` not `rg`), or check NUR
 - **import-tree**: Files in `modules/` are auto-imported; no need to manually add to an imports list
-- **agenix secrets**: Secrets are stored in a separate `nix-secrets` flake input (git+ssh), managed with `agenix`
+- **agenix secrets**: The `secrets` Tack pin is the private `nix-secrets` source over SSH (`type = "fetch"`). Manage encrypted files there. After `just update-pins secrets`, verify the locked revision is the private commit you reviewed.
 - **Flake not recognized**: Ensure `flake.nix` exists and git-tracked (`git add flake.nix`)
 - **Server prebuild/pull updates**: For Link's private cache, deployment promotion, signing-key provisioning, or pull-only recovery, read `docs/link-prebuild-pull.md`. Fly/Attic is retired; the reverse-trusted SSH builder proposal was never activated. Source implementation does not establish provisioning or live operation.

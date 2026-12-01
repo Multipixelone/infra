@@ -204,9 +204,18 @@ Existing system checks already reference actual NixOS toplevels, but a cached
 system check without persistent roots is not enough. Preparation runs only after
 **Report verdict** succeeds, with cache enabled, in the authoritative repository
 on a default-branch push or authorized dispatch. Checkout SHA must match the
-event; tracked content, submodules, and lockfile must match that SHA. The authority
-is `https://git.finnrut.is/tunnel/infra.git`, default branch `main`, eventual
-promotion target `refs/heads/deploy`—not the GitHub mirror.
+event; tracked content, including the Tack manifest and lock, and submodules
+must match that SHA. The authority is `https://git.finnrut.is/tunnel/infra.git`,
+default branch `main`, eventual promotion target `refs/heads/deploy`—not the
+GitHub mirror.
+
+The helper's `lockDigest` covers **both** `.tack/pins.toml` and
+`.tack/pins.lock.json`: `lock_digest()` in [`lib/link-prebuild.py`](../lib/link-prebuild.py)
+hashes their names, lengths and exact bytes in that order with a format prefix.
+A SHA-256 of the lock alone cannot stand in for it. Preparation rechecks the
+digest after the builds; promotion compares it to the prepared manifest. If
+either file changes, prepare the reviewed checkout again rather than reusing or
+editing old evidence. The November validation digest above predates Tack.
 
 **The controller check is a gate, not advisory.** `lib/ci.nix` includes
 `link-prebuild` in `gatingCheckPatterns`. The workflow passes the status reporter's
@@ -222,9 +231,11 @@ promotion target `refs/heads/deploy`—not the GitHub mirror.
    without that record. Older prepared manifests are incompatible: prepare again
    through the gated workflow, never hand-edit evidence into them.
 
-The check confirmation uses `nix build --max-jobs 0 --builders ''` with lockfile
-updates forbidden. **The evidence is the exact evaluated/realized output match,
-not proof that the command never built anything or freshly reran the tests.**
+The check confirmation builds `.#checks.<checkSystem>.link-prebuild` with
+`--max-jobs 0 --builders ''` and forbids native flake-lock updates. Those Nix
+flags do not check or update Tack pins.
+**The evidence is the exact evaluated/realized output match, not proof that the
+command never built anything or freshly reran the tests.**
 This is a control-flow safeguard inside the already-trusted runner, not a new
 security boundary against malicious workflows.
 
@@ -360,18 +371,21 @@ Colmena as the deployment path throughout this rollout.
   condition.
 - Fixer owns source wiring; Validator executes regeneration and final scoped
   checks, including documentation formatting/links. The orchestrator reviews the
-  entire generated diff. `nix run .#generate-files` rewrites all `files.file`
-  outputs and `flake.nix`, and pre-commit also invokes it. Stage new source files
-  before Git-backed evaluation/regeneration; never hand-edit generated outputs.
+  entire generated diff. `nix run .#generate-files` rewrites `files.file`
+  outputs such as the README and workflows, not the static flake entrypoint or
+  Tack pins. Pre-commit runs the files writer too. Stage new source files before
+  Git-backed evaluation/regeneration; never hand-edit generated outputs.
   Repository review and commits do not authorize live rollout.
 
 ### 2. Provision the signing identity, then activate Link only
 
 - With separate approval, the owner/secrets maintainer creates a real signing
   identity through the private secrets workflow, encrypts `nix-cache/link.age`
-  for Link, and supplies only its public key for `linkCache.publicKey`. Review
-  the private-input revision change separately. Do not print private bytes,
-  track plaintext keys, or put the signer in CI secrets/environment.
+  for Link, and supplies only its public key for `linkCache.publicKey`. After
+  the private change is reviewed and pushed, update only `secrets` in infra
+  (`just update-pins secrets`) and verify its locked revision before rollout.
+  Do not print private bytes, track plaintext keys, or put the signer in CI
+  secrets/environment.
 - Verify the existing ACME credential, public DNS challenge authority, and
   public-resolver reachability without exposing credentials. DNS-01 does not
   require opening port 80 or publishing a public cache A record.
@@ -480,8 +494,10 @@ command with different settings.
 For a future pull/Comin adapter, the required sequence is:
 
 1. Resolve `deploy` once to an immutable SHA and use an authenticated, clean
-   checkout/lockfile for exactly it. Evaluate the selected host's system output
-   with IFD disabled and lockfile updates forbidden; reject evaluation failure.
+   checkout at exactly that SHA. Match both Tack pin files to the prepared
+   `lockDigest`; do not run a pin update on the client. Evaluate the selected
+   host's system output with IFD disabled and native lock updates forbidden;
+   reject evaluation failure.
 2. Require the evaluated path to match the prepared release. It must be an
    explicit `/nix/store/...-nixos-system-...` **output**, not `.drv` or a flake
    installable. Copy its complete closure from the HTTPS cache; never call a

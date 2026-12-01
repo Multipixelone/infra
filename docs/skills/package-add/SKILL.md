@@ -48,9 +48,11 @@ current source rather than assuming directory names determine scope.
 - Match neighboring ordering, qualification (`pkgs.foo` versus `with pkgs;`), and
   module style. Add only the requested package/configuration; do not refactor
   unrelated lists or widen host/user coverage.
-- Follow repository rules for generated files and flake declarations. Stage any
-  new source files by explicit path before handing off Nix validation so the
-  Git-backed flake includes them; do not stage unrelated work.
+- Follow repository rules for generated files. For an approved new source pin,
+  [Foot](../../../modules/shell/terminal/foot.nix) shows `tack.inputs` beside
+  `perSystem` in the consuming module. Use `config.tack.inputs` if the file
+  already sets `config` explicitly. Stage any new source files by explicit path
+  before handing off Nix validation; do not stage unrelated work.
 
 ## Review and hand off
 

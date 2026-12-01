@@ -151,8 +151,11 @@ projection following the existing adapters' contract.
 
 The maintained input is [Infinidoge/nix-minecraft](https://github.com/Infinidoge/nix-minecraft);
 the originally requested `Infinidim-Enterprises` repository does not exist.
-Input follows are explicit.
-Change `flake-file` declarations, then regenerate; never hand-edit `flake.nix`.
+[`modules/games/input.nix`](../modules/games/input.nix) owns `tack.inputs.nix-minecraft`
+with explicit follows for `flake-compat`, `nixpkgs`, and `systems`. To refresh this
+pin, run `just update-pins nix-minecraft` in infra and review its entry in
+`.tack/pins.lock.json`. Change the owning module, not the generated
+`.tack/pins.toml`, if the URL or follows need to change.
 
 Day-one pins are Paper 26.3, Velocity 4.2.0 build 30, Geyser 2.11.3 build 1249,
 Floodgate 2.2.5 build 141, and `jacobsmile/tmodloader1.4` 2026.08.3.0 by digest.
@@ -353,8 +356,9 @@ stop/recovery; a timeout has a separate six-minute recovery allowance.
 Create encrypted files in Finn's separate `nix-secrets` repository, not this
 worktree. Enroll link's host identity in each file's recipients; when moving,
 enroll the destination before changing the target. Commit only encrypted files
-there, then update this repo's `secrets` input lock. Decrypted files live beneath
-`/run/agenix/games` and never enter the Nix store.
+there. After pushing the reviewed change, run `just update-pins secrets` in
+infra and check `secrets.rev` in `.tack/pins.lock.json` before deployment.
+Decrypted files live beneath `/run/agenix/games` and never enter the Nix store.
 
 | Run `agenix -e` with this path            | Contents                            | Runtime access                  |
 | ----------------------------------------- | ----------------------------------- | ------------------------------- |
