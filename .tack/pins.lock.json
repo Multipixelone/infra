@@ -151,9 +151,9 @@
     "type": "github",
     "owner": "Multipixelone",
     "repo": "beets-plugins",
-    "rev": "d33a30859d7ba76dcf56db80cb859aa0ec708cba",
-    "narHash": "sha256-qU77Srw4tg22pH8PuXBB+0ziihTGITZ2PTl+9yQLihA=",
-    "lastModified": 1796085326,
+    "rev": "0699a5453de118a1f79bed9a39e73679e5039e40",
+    "narHash": "sha256-d7vOP98N9eMhL6qXXfnCegjcgoa57/fvIaPQ4krdBcQ=",
+    "lastModified": 1796111073,
     "public": true
   },
   "better-fox": {
