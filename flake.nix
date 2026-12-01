@@ -336,7 +336,7 @@
       url = "github:bashonly/yt-dlp-YTNSigDeno";
       flake = false;
     };
-    zjstatus.url = "github:Multipixelone/zjstatus/nix-build";
+    zjstatus.url = "github:Multipixelone/zjstatus/feature/inbox-attention-widget";
     zjstatus-hints = {
       url = "github:b0o/zjstatus-hints";
       inputs.rust-overlay.follows = "monocle/rust-overlay";

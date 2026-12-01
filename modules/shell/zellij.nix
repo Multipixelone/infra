@@ -1,7 +1,7 @@
 { inputs, ... }:
 {
   flake-file.inputs = {
-    zjstatus.url = "github:Multipixelone/zjstatus/nix-build";
+    zjstatus.url = "github:Multipixelone/zjstatus/feature/inbox-attention-widget";
     zjstatus-hints = {
       url = "github:b0o/zjstatus-hints";
       inputs.rust-overlay.follows = "monocle/rust-overlay";
@@ -26,10 +26,12 @@
         plugin location="zjstatus" {
             format_left   "{mode}{tabs} #[fg=#6C7086,italic]@{session} {notifications}"
             format_center ""
-            format_right  "{pipe_zjstatus_hints}#[fg=#${colors.base05},bold]"
+            format_right  "{attention}{pipe_zjstatus_hints}#[fg=#${colors.base05},bold]"
             format_space  ""
             format_hide_on_overlength "true"
             format_precedence "lrc"
+
+            attention_format "#[fg=#${colors.base0A},bold]Inbox {count} "
 
             notification_format_unread           "#[fg=#89B4FA,blink,bold]!#[fg=#89B4FA] {message} "
             notification_format_no_notifications "#[fg=#494d64,dim]"
