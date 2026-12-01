@@ -24,7 +24,6 @@
           readAllNotificationsButton.enable = true;
           spotifyCrack.enable = true;
           whoReacted.enable = true;
-          youtubeAdblock.enable = true;
           webScreenShareFixes.enable = true;
           questify = {
             enable = true;
