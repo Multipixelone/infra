@@ -1,7 +1,10 @@
 {
   tack.inputs = {
     # All four upstream systems; the perSystem list below is infra-specific.
-    systems.url = "github:nix-systems/default";
+    systems = {
+      url = "github:nix-systems/default";
+      group = "nix-foundation";
+    };
   };
 
   systems = [

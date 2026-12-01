@@ -3,7 +3,10 @@
   ...
 }:
 {
-  tack.inputs.nixpkgs-xr.url = "github:nix-community/nixpkgs-xr";
+  tack.inputs.nixpkgs-xr = {
+    url = "github:nix-community/nixpkgs-xr";
+    group = "gaming-stack";
+  };
   flake.modules.homeManager.gaming =
     { pkgs, ... }:
     let

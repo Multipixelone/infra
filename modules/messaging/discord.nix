@@ -3,7 +3,10 @@
   ...
 }:
 {
-  tack.inputs.nixcord.url = "git+https://github.com/FlameFlag/nixcord.git";
+  tack.inputs.nixcord = {
+    url = "git+https://github.com/FlameFlag/nixcord.git";
+    group = "chat-clients";
+  };
   nixpkgs.config.allowUnfreePackages = [ "discord" ];
   flake.modules.homeManager.gui = {
     imports = [

@@ -2,6 +2,7 @@
 {
   tack.inputs.statix = {
     url = "github:molybdenumsoftware/statix";
+    group = "repo-tooling";
     follows = {
       flake-parts = "flake-parts";
       nixpkgs = "nixpkgs";

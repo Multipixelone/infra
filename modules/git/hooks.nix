@@ -2,6 +2,7 @@
 {
   tack.inputs.git-hooks = {
     url = "github:cachix/git-hooks.nix";
+    group = "repo-tooling";
     follows = {
       flake-compat = "flake-compat";
       nixpkgs = "nixpkgs";

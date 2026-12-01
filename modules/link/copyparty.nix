@@ -17,6 +17,7 @@ in
   # pkgs from the host, so no overlay is needed.
   tack.inputs.copyparty = {
     url = "github:9001/copyparty";
+    group = "hosted-apps";
     follows.nixpkgs = "nixpkgs";
   };
   # Published as files.finnrut.is. Three routes rather than one, because

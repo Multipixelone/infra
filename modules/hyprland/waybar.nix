@@ -8,11 +8,13 @@
     nextmeeting = {
       url = "github:Multipixelone/nextmeeting/reformat";
       dir = "packaging";
+      group = "desktop-shell";
       follows.nixpkgs = "nixpkgs";
       follows.flake-utils = "flake-utils";
     };
     waybar-mediaplayer = {
       url = "github:Multipixelone/waybar-mediaplayer/artist";
+      group = "desktop-shell";
       follows.nixpkgs = "nixpkgs";
       follows.flake-utils = "flake-utils";
     };

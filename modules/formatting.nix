@@ -3,6 +3,7 @@
   imports = [ inputs.treefmt-nix.flakeModule ];
   tack.inputs.treefmt-nix = {
     url = "github:numtide/treefmt-nix";
+    group = "repo-tooling";
     follows.nixpkgs = "nixpkgs";
   };
 

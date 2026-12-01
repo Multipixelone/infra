@@ -1,7 +1,10 @@
 { inputs, ... }:
 {
   tack.inputs = {
-    nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
+    nixpkgs = {
+      url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
+      group = "nix-foundation";
+    };
   };
 
   # colmena re-evaluates each node through eval-config.nix's default `lib`, which

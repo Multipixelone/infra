@@ -26,6 +26,7 @@ in
   tack.inputs.catppuccin-foot = {
     url = "github:catppuccin/foot";
     type = "fetch";
+    group = "look-and-feel";
   };
   perSystem =
     { pkgs, ... }:

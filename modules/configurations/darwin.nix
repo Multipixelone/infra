@@ -26,6 +26,7 @@
 
   config.tack.inputs.nix-darwin = {
     url = "github:nix-darwin/nix-darwin/master";
+    group = "macos-platform";
     follows.nixpkgs = "nixpkgs";
   };
   config.flake = {

@@ -10,6 +10,7 @@
   tack.inputs.lichii = {
     url = "github:zortos293/Lichii/nx2";
     type = "fetch";
+    group = "gaming-stack";
   };
   perSystem =
     { pkgs, system, ... }:

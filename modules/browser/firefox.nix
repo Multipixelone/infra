@@ -7,8 +7,12 @@
     better-fox = {
       url = "github:yokoffing/Betterfox";
       type = "fetch";
+      group = "web-browser";
     };
-    nur.url = "github:nix-community/NUR";
+    nur = {
+      url = "github:nix-community/NUR";
+      group = "nix-foundation";
+    };
   };
   nixpkgs = {
     config.allowUnfreePackages = [ "betterttv" ];

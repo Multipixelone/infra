@@ -2,6 +2,7 @@
 {
   tack.inputs.commutecompass = {
     url = "github:Multipixelone/commutecompass";
+    group = "hosted-apps";
   };
   configurations.nixos.link.module =
     {

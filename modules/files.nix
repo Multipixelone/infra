@@ -38,7 +38,10 @@
   };
 
   config = {
-    tack.inputs.files.url = "github:mightyiam/files";
+    tack.inputs.files = {
+      url = "github:mightyiam/files";
+      group = "repo-tooling";
+    };
     text.readme.parts.files =
       withSystem (builtins.head config.systems) (psArgs: psArgs.config.files.file)
       |> builtins.attrNames

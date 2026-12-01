@@ -13,6 +13,7 @@
     # Keep its separate stable nixpkgs and follow only the inputs it declares.
     nixos-anywhere = {
       url = "github:nix-community/nixos-anywhere";
+      group = "nixos-provisioning";
       follows = {
         disko = "disko";
         nixpkgs = "nixpkgs";
@@ -21,6 +22,7 @@
     };
     disko = {
       url = "github:nix-community/disko";
+      group = "nixos-provisioning";
       follows.nixpkgs = "nixpkgs";
     };
   };

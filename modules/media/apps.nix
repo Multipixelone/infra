@@ -1,6 +1,9 @@
 { inputs, ... }:
 {
-  tack.inputs.nixpkgs-mine.url = "github:Multipixelone/nixpkgs/init-soundshow";
+  tack.inputs.nixpkgs-mine = {
+    url = "github:Multipixelone/nixpkgs/init-soundshow";
+    group = "music-workflow";
+  };
   nixpkgs.config.allowUnfreePackages = [ "soundshow" ];
   flake.modules.homeManager.gui =
     { pkgs, ... }:

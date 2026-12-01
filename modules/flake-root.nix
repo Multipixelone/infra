@@ -3,7 +3,10 @@
   ...
 }:
 {
-  tack.inputs.flake-root.url = "github:srid/flake-root";
+  tack.inputs.flake-root = {
+    url = "github:srid/flake-root";
+    group = "nix-foundation";
+  };
   imports = [
     inputs.flake-root.flakeModule
   ];

@@ -5,6 +5,7 @@ recomposable = true
 
 [inputs.agenix]
 url = "github:ryantm/agenix"
+group = "system-security"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.anyrun]
@@ -19,99 +20,126 @@ group = "anyrun-plugins"
 [inputs.apple-emoji]
 url = "github:samuelngs/apple-emoji-ttf?rev=870d48f3ca643552bb757bb299be9f954bdf101a"
 type = "fetch"
+group = "look-and-feel"
 
 [inputs.apple-fonts]
 url = "github:Lyndeno/apple-fonts.nix"
+group = "look-and-feel"
 
 [inputs.auto-cpufreq]
 url = "github:AdnanHodzic/auto-cpufreq"
+group = "platform-hardware"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.beets-plugins]
 url = "github:Multipixelone/beets-plugins"
+group = "music-workflow"
 
 [inputs.better-fox]
 url = "github:yokoffing/Betterfox"
 type = "fetch"
+group = "web-browser"
 
 [inputs.bgutil-ytdlp-pot-provider]
 url = "github:Brainicism/bgutil-ytdlp-pot-provider"
 type = "fetch"
+group = "video-downloads"
 
 [inputs.calibre-plugins]
 url = "github:nydragon/calibre-plugins"
+group = "reading-research"
 
 [inputs.catppuccin]
 url = "github:catppuccin/nix"
+group = "look-and-feel"
 
 [inputs.catppuccin-foot]
 url = "github:catppuccin/foot"
 type = "fetch"
+group = "look-and-feel"
 
 [inputs.catppuccin-helix]
 url = "github:catppuccin/helix"
 type = "fetch"
+group = "editor-tooling"
 
 [inputs.codex-nix]
 url = "github:SecBear/codex-nix"
+group = "ai-tooling"
 follows = { "flake-parts" = "flake-parts", "nixpkgs" = "nixpkgs" }
 
 [inputs.colmena]
 url = "github:zhaofengli/colmena/main"
+group = "nixos-provisioning"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.commutecompass]
 url = "github:Multipixelone/commutecompass"
+group = "hosted-apps"
 
 [inputs.copyparty]
 url = "github:9001/copyparty"
+group = "hosted-apps"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.determinate]
 url = "https://flakehub.com/f/DeterminateSystems/determinate/3"
+group = "macos-platform"
 
 [inputs.disko]
 url = "github:nix-community/disko"
+group = "nixos-provisioning"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.dvp]
 url = "github:Multipixelone/dvp"
+group = "hosted-apps"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.euphony]
 url = "github:Multipixelone/euphony/nix-build"
+group = "music-workflow"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.files]
 url = "github:mightyiam/files"
+group = "repo-tooling"
 
 [inputs.flake-compat]
 url = "git+https://github.com/edolstra/flake-compat.git"
+group = "nix-foundation"
 
 [inputs.flake-parts]
 url = "github:hercules-ci/flake-parts"
+group = "nix-foundation"
 follows = { "nixpkgs-lib" = "nixpkgs" }
 
 [inputs.flake-root]
 url = "github:srid/flake-root"
+group = "nix-foundation"
 
 [inputs.flake-utils]
 url = "github:numtide/flake-utils"
+group = "nix-foundation"
 follows = { "systems" = "systems" }
 
 [inputs.git-hooks]
 url = "github:cachix/git-hooks.nix"
+group = "repo-tooling"
 follows = { "flake-compat" = "flake-compat", "nixpkgs" = "nixpkgs" }
 
 [inputs.github-gitignore]
 url = "github:github/gitignore"
 type = "fetch"
+group = "repo-tooling"
 
 [inputs.helix]
 url = "github:spion/helix/textDocument/inlineCompletion"
+group = "editor-tooling"
 
 [inputs.home-manager]
 url = "github:nix-community/home-manager/master"
+group = "nix-foundation"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.hypridle]
@@ -140,33 +168,41 @@ follows = { "hyprgraphics" = "hyprland/hyprgraphics", "hyprlang" = "hyprland/hyp
 
 [inputs.ignoreBoy]
 url = "github:Ookiiboy/ignoreBoy"
+group = "repo-tooling"
 follows = { "gitignore-repo" = "github-gitignore" }
 
 [inputs.import-tree]
 url = "git+https://github.com/vic/import-tree.git"
+group = "nix-foundation"
 
 [inputs.khinsider]
 url = "github:Multipixelone/khinsider/nix-build"
+group = "music-workflow"
 follows = { "flake-utils" = "flake-utils", "nixpkgs" = "nixpkgs" }
 
 [inputs.lanzaboote]
 url = "github:nix-community/lanzaboote/v1.0.0"
+group = "system-security"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.lichii]
 url = "github:zortos293/Lichii/nx2"
 type = "fetch"
+group = "gaming-stack"
 
 [inputs.mac-app-util]
 url = "github:hraban/mac-app-util"
+group = "macos-platform"
 follows = { "flake-utils" = "flake-utils" }
 
 [inputs.make-shell]
 url = "github:nicknovitski/make-shell"
+group = "repo-tooling"
 follows = { "flake-compat" = "flake-compat" }
 
 [inputs.mcp-servers-nix]
 url = "github:natsukium/mcp-servers-nix"
+group = "ai-tooling"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.millennium]
@@ -186,82 +222,105 @@ group = "zellij-plugins"
 
 [inputs.musnix]
 url = "github:musnix/musnix"
+group = "music-workflow"
 
 [inputs.nextmeeting]
 url = "github:Multipixelone/nextmeeting/reformat"
 dir = "packaging"
+group = "desktop-shell"
 follows = { "flake-utils" = "flake-utils", "nixpkgs" = "nixpkgs" }
 
 [inputs.nix-darwin]
 url = "github:nix-darwin/nix-darwin/master"
+group = "macos-platform"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.nix-gaming]
 url = "github:fufexan/nix-gaming"
+group = "gaming-stack"
 follows = { "flake-parts" = "flake-parts", "nixpkgs" = "nixpkgs" }
 
 [inputs.nix-hardware]
 url = "github:NixOS/nixos-hardware/master"
+group = "platform-hardware"
 
 [inputs.nix-index-database]
 url = "github:nix-community/nix-index-database"
+group = "nix-foundation"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.nix-minecraft]
 url = "github:Infinidoge/nix-minecraft"
+group = "gaming-stack"
 follows = { "flake-compat" = "flake-compat", "nixpkgs" = "nixpkgs", "systems" = "systems" }
 
 [inputs.nixcord]
 url = "git+https://github.com/FlameFlag/nixcord.git"
+group = "chat-clients"
 
 [inputs.nixos-anywhere]
 url = "github:nix-community/nixos-anywhere"
+group = "nixos-provisioning"
 follows = { "disko" = "disko", "nixpkgs" = "nixpkgs", "treefmt-nix" = "treefmt-nix" }
 
 [inputs.nixos-facter-modules]
 url = "git+https://github.com/numtide/nixos-facter-modules.git"
+group = "platform-hardware"
 
 [inputs.nixos-generators]
 url = "github:nix-community/nixos-generators"
+group = "nixos-provisioning"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.nixos-wsl]
 url = "github:nix-community/NixOS-WSL/main"
+group = "platform-hardware"
 follows = { "flake-compat" = "flake-compat", "nixpkgs" = "nixpkgs" }
 
 [inputs.nixpkgs]
 url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst"
+group = "nix-foundation"
 
 [inputs.nixpkgs-mine]
 url = "github:Multipixelone/nixpkgs/init-soundshow"
+group = "music-workflow"
 
 [inputs.nixpkgs-stable]
 url = "github:nixos/nixpkgs/nixos-25.05"
+group = "music-workflow"
 
 [inputs.nixpkgs-zotero]
 url = "github:nixos/nixpkgs?rev=c27cdad491a991b11ed731760aa2ef8db0cb0410"
+group = "reading-research"
 
 [inputs.noctalia]
 url = "git+https://github.com/noctalia-dev/noctalia-shell.git"
+group = "desktop-shell"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.nur]
 url = "github:nix-community/NUR"
+group = "nix-foundation"
 
 [inputs.playlist-download]
 url = "github:Multipixelone/playlist-downloader"
+group = "music-workflow"
 
 [inputs.prem-tweet]
 url = "git+https://github.com/Multipixelone/prem-tweet.git"
+group = "hosted-apps"
 
 [inputs.qmd]
 url = "github:tobi/qmd"
+group = "ai-tooling"
 
 [inputs.quadlet-nix]
 url = "github:SEIAROTg/quadlet-nix"
+group = "nixos-provisioning"
 
 [inputs.rb-scrobbler]
 url = "github:Multipixelone/rb-scrobbler/nix-build"
+group = "music-workflow"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.room]
@@ -270,17 +329,21 @@ group = "zellij-plugins"
 
 [inputs.roomieorder]
 url = "github:Multipixelone/roomieorder"
+group = "hosted-apps"
 
 [inputs.secrets]
 url = "git+ssh://git@github.com/Multipixelone/nix-secrets.git"
 type = "fetch"
+group = "system-security"
 
 [inputs.spicetify-nix]
 url = "github:Gerg-L/spicetify-nix"
+group = "music-workflow"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.statix]
 url = "github:molybdenumsoftware/statix"
+group = "repo-tooling"
 follows = { "flake-parts" = "flake-parts", "nixpkgs" = "nixpkgs" }
 
 [inputs.steam-easygrid]
@@ -290,41 +353,51 @@ group = "steam-integrations"
 
 [inputs.streamrip]
 url = "github:Stensel8/streamrip/dev"
+group = "music-workflow"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.stylix]
 url = "git+https://github.com/danth/stylix.git"
+group = "look-and-feel"
 follows = { "flake-parts" = "flake-parts", "nixpkgs" = "nixpkgs", "nur" = "nur", "systems" = "systems", "tinted-schemes" = "tinted-schemes" }
 
 [inputs.systems]
 url = "github:nix-systems/default"
+group = "nix-foundation"
 
 [inputs.tinted-schemes]
 url = "github:tinted-theming/schemes"
 type = "fetch"
+group = "look-and-feel"
 
 [inputs.treefmt-nix]
 url = "github:numtide/treefmt-nix"
+group = "repo-tooling"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.ucodenix]
 url = "github:e-tho/ucodenix"
+group = "platform-hardware"
 
 [inputs.uwu-colors]
 url = "github:q60/uwu_colors"
+group = "editor-tooling"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.waybar-mediaplayer]
 url = "github:Multipixelone/waybar-mediaplayer/artist"
+group = "desktop-shell"
 follows = { "flake-utils" = "flake-utils", "nixpkgs" = "nixpkgs" }
 
 [inputs.wrappers]
 url = "git+https://github.com/BirdeeHub/nix-wrapper-modules.git"
+group = "nix-foundation"
 follows = { "nixpkgs" = "nixpkgs" }
 
 [inputs.yt-dlp-YTNSigDeno]
 url = "github:bashonly/yt-dlp-YTNSigDeno"
 type = "fetch"
+group = "video-downloads"
 
 [inputs.zjstatus]
 url = "github:Multipixelone/zjstatus/feature/inbox-attention-widget"

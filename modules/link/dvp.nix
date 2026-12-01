@@ -2,6 +2,7 @@
 {
   tack.inputs.dvp = {
     url = "github:Multipixelone/dvp";
+    group = "hosted-apps";
     follows.nixpkgs = "nixpkgs";
   };
   servicePublication.applications.dvp = {

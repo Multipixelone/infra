@@ -8,6 +8,7 @@
   config.tack.inputs = {
     mcp-servers-nix = {
       url = "github:natsukium/mcp-servers-nix";
+      group = "ai-tooling";
       follows.nixpkgs = "nixpkgs";
     };
   };

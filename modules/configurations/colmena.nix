@@ -29,6 +29,7 @@ in
   config.tack.inputs.colmena = {
     # Newest release is v0.4.0 (2023); main is where the maintained work lands.
     url = "github:zhaofengli/colmena/main";
+    group = "nixos-provisioning";
     follows.nixpkgs = "nixpkgs";
   };
   config.flake.colmenaHive = inputs.colmena.lib.makeHive (

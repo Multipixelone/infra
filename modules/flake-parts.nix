@@ -3,12 +3,20 @@
   config.tack.inputs = {
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
+      group = "nix-foundation";
       follows.nixpkgs-lib = "nixpkgs";
     };
-    import-tree.url = "git+https://github.com/vic/import-tree.git";
-    flake-compat.url = "git+https://github.com/edolstra/flake-compat.git";
+    import-tree = {
+      url = "git+https://github.com/vic/import-tree.git";
+      group = "nix-foundation";
+    };
+    flake-compat = {
+      url = "git+https://github.com/edolstra/flake-compat.git";
+      group = "nix-foundation";
+    };
     flake-utils = {
       url = "github:numtide/flake-utils";
+      group = "nix-foundation";
       follows.systems = "systems";
     };
   };

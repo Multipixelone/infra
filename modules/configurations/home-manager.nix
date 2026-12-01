@@ -8,6 +8,7 @@
 {
   config.tack.inputs.home-manager = {
     url = "github:nix-community/home-manager/master";
+    group = "nix-foundation";
     follows.nixpkgs = "nixpkgs";
   };
 

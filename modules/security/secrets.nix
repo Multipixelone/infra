@@ -11,9 +11,11 @@ in
     secrets = {
       url = "git+ssh://git@github.com/Multipixelone/nix-secrets.git";
       type = "fetch";
+      group = "system-security";
     };
     agenix = {
       url = "github:ryantm/agenix";
+      group = "system-security";
       follows = {
         nixpkgs = "nixpkgs";
       };

@@ -2,6 +2,7 @@
 {
   tack.inputs.make-shell = {
     url = "github:nicknovitski/make-shell";
+    group = "repo-tooling";
     follows.flake-compat = "flake-compat";
   };
   imports = [ inputs.make-shell.flakeModules.default ];

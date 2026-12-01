@@ -2,6 +2,7 @@
 {
   tack.inputs.nixos-wsl = {
     url = "github:nix-community/NixOS-WSL/main";
+    group = "platform-hardware";
     follows = {
       nixpkgs = "nixpkgs";
       flake-compat = "flake-compat";

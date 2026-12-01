@@ -2,7 +2,10 @@
 {
   # Temporary Zotero-only downgrade to compatible Zotero 10.0.0 / Firefox ESR140.
   # Remove the input and overlay once https://github.com/NixOS/nixpkgs/issues/568692 is fixed.
-  tack.inputs.nixpkgs-zotero.url = "github:nixos/nixpkgs?rev=c27cdad491a991b11ed731760aa2ef8db0cb0410";
+  tack.inputs.nixpkgs-zotero = {
+    url = "github:nixos/nixpkgs?rev=c27cdad491a991b11ed731760aa2ef8db0cb0410";
+    group = "reading-research";
+  };
   nixpkgs.overlays = [
     (_final: prev: {
       inherit

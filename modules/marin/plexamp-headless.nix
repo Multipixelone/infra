@@ -5,7 +5,10 @@
   ...
 }:
 {
-  tack.inputs.nixpkgs-stable.url = "github:nixos/nixpkgs/nixos-25.05";
+  tack.inputs.nixpkgs-stable = {
+    url = "github:nixos/nixpkgs/nixos-25.05";
+    group = "music-workflow";
+  };
   nixpkgs.config.allowUnfreePackages = [ "plexamp-headless" ];
 
   perSystem =

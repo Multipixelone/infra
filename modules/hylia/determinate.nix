@@ -32,5 +32,8 @@
     };
   };
 
-  tack.inputs.determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
+  tack.inputs.determinate = {
+    url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
+    group = "macos-platform";
+  };
 }

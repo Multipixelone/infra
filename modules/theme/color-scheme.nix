@@ -10,6 +10,7 @@ in
     tinted-schemes = {
       url = "github:tinted-theming/schemes";
       type = "fetch";
+      group = "look-and-feel";
     };
   };
   flake.modules = {

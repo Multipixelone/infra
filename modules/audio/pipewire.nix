@@ -1,6 +1,9 @@
 { inputs, config, ... }:
 {
-  tack.inputs.musnix.url = "github:musnix/musnix";
+  tack.inputs.musnix = {
+    url = "github:musnix/musnix";
+    group = "music-workflow";
+  };
   flake.modules = {
     nixos.base = {
       users.extraGroups.audio.members = [ config.flake.meta.owner.username ];

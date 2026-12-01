@@ -47,16 +47,22 @@ in
   tack.inputs = {
     beets-plugins = {
       url = "github:Multipixelone/beets-plugins";
+      group = "music-workflow";
       # inputs.beets-src.follows = "beets-src";
     };
-    playlist-download.url = "github:Multipixelone/playlist-downloader";
+    playlist-download = {
+      url = "github:Multipixelone/playlist-downloader";
+      group = "music-workflow";
+    };
 
     rb-scrobbler = {
       url = "github:Multipixelone/rb-scrobbler/nix-build";
+      group = "music-workflow";
       follows.nixpkgs = "nixpkgs";
     };
     euphony = {
       url = "github:Multipixelone/euphony/nix-build";
+      group = "music-workflow";
       follows.nixpkgs = "nixpkgs";
     };
     # beets-src = {

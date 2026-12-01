@@ -5,6 +5,7 @@
 {
   tack.inputs.spicetify-nix = {
     url = "github:Gerg-L/spicetify-nix";
+    group = "music-workflow";
     follows.nixpkgs = "nixpkgs";
   };
   nixpkgs.config.allowUnfreePackages = [ "spotify" ];

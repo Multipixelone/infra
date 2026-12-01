@@ -8,11 +8,13 @@
     bgutil-ytdlp-pot-provider = {
       url = "github:Brainicism/bgutil-ytdlp-pot-provider";
       type = "fetch";
+      group = "video-downloads";
     };
 
     yt-dlp-YTNSigDeno = {
       url = "github:bashonly/yt-dlp-YTNSigDeno";
       type = "fetch";
+      group = "video-downloads";
     };
   };
   flake.modules.homeManager.media =

@@ -12,13 +12,18 @@
     }
   ];
   tack.inputs = {
-    helix.url = "github:spion/helix/textDocument/inlineCompletion";
+    helix = {
+      url = "github:spion/helix/textDocument/inlineCompletion";
+      group = "editor-tooling";
+    };
     catppuccin-helix = {
       url = "github:catppuccin/helix";
       type = "fetch";
+      group = "editor-tooling";
     };
     uwu-colors = {
       url = "github:q60/uwu_colors";
+      group = "editor-tooling";
       follows.nixpkgs = "nixpkgs";
     };
   };

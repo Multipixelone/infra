@@ -20,6 +20,7 @@ in
   ];
   tack.inputs.roomieorder = {
     url = "github:Multipixelone/roomieorder";
+    group = "hosted-apps";
   };
 
   configurations.nixos.link.module =

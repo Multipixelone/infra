@@ -1,6 +1,9 @@
 { lib, inputs, ... }:
 {
-  tack.inputs.ucodenix.url = "github:e-tho/ucodenix";
+  tack.inputs.ucodenix = {
+    url = "github:e-tho/ucodenix";
+    group = "platform-hardware";
+  };
   flake.modules.nixos.base = nixosArgs: {
     imports = [ inputs.ucodenix.nixosModules.default ];
     boot.kernelParams = lib.optional nixosArgs.config.services.ucodenix.enable "microcode.amd_sha_check=off";

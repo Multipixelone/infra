@@ -14,6 +14,7 @@ in
 {
   tack.inputs.stylix = {
     url = "git+https://github.com/danth/stylix.git";
+    group = "look-and-feel";
     follows = {
       flake-parts = "flake-parts";
       nixpkgs = "nixpkgs";

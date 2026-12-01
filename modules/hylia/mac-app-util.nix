@@ -8,6 +8,7 @@
   # SBCL bug #2134500). Following our unstable nixpkgs reintroduces that break.
   tack.inputs.mac-app-util = {
     url = "github:hraban/mac-app-util";
+    group = "macos-platform";
     follows.flake-utils = "flake-utils";
   };
   configurations.darwin.hylia.module = {

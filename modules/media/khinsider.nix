@@ -5,6 +5,7 @@
 {
   tack.inputs.khinsider = {
     url = "github:Multipixelone/khinsider/nix-build";
+    group = "music-workflow";
     follows.nixpkgs = "nixpkgs";
     follows.flake-utils = "flake-utils";
   };

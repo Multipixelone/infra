@@ -3,6 +3,7 @@
   tack.inputs = {
     noctalia = {
       url = "git+https://github.com/noctalia-dev/noctalia-shell.git";
+      group = "desktop-shell";
       follows.nixpkgs = "nixpkgs";
     };
   };

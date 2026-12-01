@@ -3,7 +3,10 @@
   ...
 }:
 {
-  tack.inputs.catppuccin.url = "github:catppuccin/nix";
+  tack.inputs.catppuccin = {
+    url = "github:catppuccin/nix";
+    group = "look-and-feel";
+  };
   flake.modules.homeManager.base = {
     imports = [
       inputs.catppuccin.homeModules.catppuccin

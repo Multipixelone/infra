@@ -34,6 +34,7 @@
   # Hence git+https. Every Nix job installs that rewrite before any nix call.
   tack.inputs.prem-tweet = {
     url = "git+https://github.com/Multipixelone/prem-tweet.git";
+    group = "hosted-apps";
   };
   configurations.nixos.link.module =
     { config, ... }:

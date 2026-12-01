@@ -1,6 +1,7 @@
 {
   tack.inputs.auto-cpufreq = {
     url = "github:AdnanHodzic/auto-cpufreq";
+    group = "platform-hardware";
     follows.nixpkgs = "nixpkgs";
   };
   flake.modules = {

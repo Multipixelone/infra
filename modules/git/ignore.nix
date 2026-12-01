@@ -20,9 +20,11 @@
     github-gitignore = {
       url = "github:github/gitignore";
       type = "fetch";
+      group = "repo-tooling";
     };
     ignoreBoy = {
       url = "github:Ookiiboy/ignoreBoy";
+      group = "repo-tooling";
       follows.gitignore-repo = "github-gitignore";
     };
   };

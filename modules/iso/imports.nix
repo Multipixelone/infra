@@ -7,6 +7,7 @@
 {
   tack.inputs.nixos-generators = {
     url = "github:nix-community/nixos-generators";
+    group = "nixos-provisioning";
     follows.nixpkgs = "nixpkgs";
   };
   configurations.nixos.iso.module = {

@@ -6,6 +6,7 @@
 {
   tack.inputs.codex-nix = {
     url = "github:SecBear/codex-nix";
+    group = "ai-tooling";
     follows = {
       flake-parts = "flake-parts";
       nixpkgs = "nixpkgs";

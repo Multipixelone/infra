@@ -124,6 +124,7 @@ in
 {
   tack.inputs.streamrip = {
     url = "github:Stensel8/streamrip/dev";
+    group = "music-workflow";
     follows.nixpkgs = "nixpkgs";
   };
   nixpkgs.overlays = [
