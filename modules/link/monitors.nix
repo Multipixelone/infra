@@ -1,9 +1,12 @@
+{ config, ... }:
 {
-  configurations.nixos.link.module.programs.hyprland.settings = {
-    monitor = [
-      # "DP-1, preferred, auto-left, auto"
-      # "DP-2, preferred, auto-left, auto"
-      "eDP-1, preferred, auto, 1.600000"
+  configurations.nixos.link.module.home-manager.users.${config.flake.meta.owner.username}.wayland.windowManager.hyprland.settings.monitor =
+    [
+      {
+        output = "eDP-1";
+        mode = "preferred";
+        position = "auto";
+        scale = 1.6;
+      }
     ];
-  };
 }

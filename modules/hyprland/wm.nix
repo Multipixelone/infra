@@ -16,9 +16,6 @@
     nixos.pc =
       { pkgs, ... }:
       {
-        imports = [
-          inputs.hyprland.nixosModules.default
-        ];
         nixpkgs.overlays = [
           inputs.nur.overlays.default
         ];
