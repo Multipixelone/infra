@@ -1,6 +1,4 @@
 {
-  withSystem,
-  inputs,
   config,
   ...
 }:
@@ -10,24 +8,24 @@
     #   url = "github:JuliusBrussee/caveman";
     #   flake = false;
     # };
-    claude-code-src = {
-      url = "github:anthropics/claude-code";
-      flake = false;
-    };
-    claude-code-pkg = {
-      url = "github:ryoppippi/nix-claude-code";
-    };
+    # claude-code-src = {
+    #   url = "github:anthropics/claude-code";
+    #   flake = false;
+    # };
+    # claude-code-pkg = {
+    #   url = "github:ryoppippi/nix-claude-code";
+    # };
   };
   nixpkgs.config.allowUnfreePackages = [ "claude-code" ];
   flake.modules.homeManager.base =
-    { pkgs, ... }:
+    # { pkgs, ... }:
     let
       aiConfig = config.flake.aiConfig;
-      claude-status-line = withSystem pkgs.stdenv.hostPlatform.system (
-        psArgs: psArgs.config.packages.claude-status-line
-      );
+      # claude-status-line = withSystem pkgs.stdenv.hostPlatform.system (
+      #   psArgs: psArgs.config.packages.claude-status-line
+      # );
 
-      inherit (pkgs.stdenv.hostPlatform) system;
+      # inherit (pkgs.stdenv.hostPlatform) system;
 
       # OpenClaw's resolvePosixIdentity() refuses to bind a durable owner to any
       # executable whose shebang carries flags — `if (shebang &&
@@ -47,15 +45,11 @@
       #
       # makeBinaryWrapper is taken from claude-code-pkg's own nixpkgs so the C
       # wrapper is compiled with the same stdenv as the rest of the derivation.
-      claude-pkg = inputs.claude-code-pkg.packages.${system}.claude.override {
-        makeWrapper = inputs.claude-code-pkg.inputs.nixpkgs.legacyPackages.${system}.makeBinaryWrapper;
-      };
+      # claude-pkg = inputs.claude-code-pkg.packages.${system}.claude.override {
+      #   makeWrapper = inputs.claude-code-pkg.inputs.nixpkgs.legacyPackages.${system}.makeBinaryWrapper;
+      # };
     in
     {
-      home.packages = [
-        pkgs.ast-grep
-        pkgs.fastmod
-      ];
       programs.fish.shellAbbrs = {
         co = "claude --model opus --permission-mode auto";
       };
@@ -63,15 +57,15 @@
         inherit (aiConfig) agentsDir context;
         skills = aiConfig.skillsDir;
         enableMcpIntegration = true;
-        plugins = {
-          # caveman = "${inputs.caveman}/plugins/caveman";
-          commit-commands = "${inputs.claude-code-src}/plugins/commit-commands";
-          # feature-dev = "${inputs.claude-code-src}/plugins/feature-dev";
-          # pr-review-toolkit = "${inputs.claude-code-src}/plugins/pr-review-toolkit";
-          # security-guidance = "${inputs.claude-code-src}/plugins/security-guidance";
-        };
+        # plugins = {
+        #   # caveman = "${inputs.caveman}/plugins/caveman";
+        #   commit-commands = "${inputs.claude-code-src}/plugins/commit-commands";
+        #   # feature-dev = "${inputs.claude-code-src}/plugins/feature-dev";
+        #   # pr-review-toolkit = "${inputs.claude-code-src}/plugins/pr-review-toolkit";
+        #   # security-guidance = "${inputs.claude-code-src}/plugins/security-guidance";
+        # };
         enable = true;
-        package = claude-pkg;
+        # package = claude-pkg;
         settings = {
           theme = "dark";
           autoUpdates = false;
@@ -79,10 +73,10 @@
           autoCompactEnabled = true;
           enableAllProjectMcpServers = false;
           outputStyle = "Concise";
-          statusLine = {
-            type = "command";
-            command = "${claude-status-line}/bin/claude-status-line";
-          };
+          # statusLine = {
+          #   type = "command";
+          #   command = "${claude-status-line}/bin/claude-status-line";
+          # };
         };
       };
     };
