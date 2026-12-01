@@ -31,7 +31,7 @@
       home-manager.users.tunnel =
         { config, ... }:
         {
-          home.sessionVariables = lib.mkForce {
+          home.sessionVariables = lib.mapAttrs (_: lib.mkForce) {
             MUSIC_DIR = "${config.xdg.userDirs.music}/Library";
             TRANSCODED_MUSIC = "${config.xdg.userDirs.music}/Library";
             ARTWORK_DIR = "${config.xdg.userDirs.music}/RockboxCover";

@@ -8,6 +8,8 @@
   flake.modules.homeManager.base =
     { pkgs, ... }:
     {
+      # Let Tack use the access tokens already configured for Nix.
+      home.sessionVariables.TACK_NIX_CONF_TOKENS = "1";
       home.packages =
         (with pkgs; [
           nix-output-monitor
