@@ -1,22 +1,5 @@
 {
   nixpkgs.overlays = [
-    (
-
-      _final: prev: {
-        python3Packages = prev.python3Packages.overrideScope (
-          pyFinal: pyPrev: {
-            # https://github.com/NixOS/nixpkgs/pull/503253
-            wand = pyPrev.wand.overridePythonAttrs (_: rec {
-              version = "0.6.13";
-              src = pyFinal.fetchPypi {
-                pname = "Wand";
-                inherit version;
-                hash = "sha256-9QE0hOr3og6yLRghqu/mC1DMMpciNytfhWXUbUqq/Mo=";
-              };
-            });
-          }
-        );
-      })
     # urllib3-future's suite hangs in the sandbox after the socks tests fail,
     # and niquests' proxy-from-environment tests fail the same way. Hydra has
     # no substitute for either, so every closure pulling in niquests (Home
@@ -59,24 +42,11 @@
     #     };
     #   });
     # })
-    # Anki 26.09.4's offline wheel list lacks tomlkit, required by hatchling 1.32.0.
-    # Cargo's system-library hook also needs explicit native dependencies.
-    # Remove when nixpkgs fixes Anki's wheel list and native build inputs.
+    # Keep xz available to Cargo's system-library hook; nixpkgs now supplies
+    # the tomlkit wheel, pkg-config, SQLite, and zstd itself.
     (final: prev: {
       anki = prev.anki.overrideAttrs (old: {
-        env = old.env // {
-          UV_FIND_LINKS = final.runCommand "uv-wheels-with-tomlkit" { } ''
-            mkdir -p $out
-            ln -s ${old.env.UV_FIND_LINKS}/*.whl $out/
-            ln -s ${final.python3.pkgs.tomlkit.dist}/*.whl $out/
-          '';
-        };
-        nativeBuildInputs = old.nativeBuildInputs ++ [ final.pkg-config ];
-        buildInputs = old.buildInputs ++ [
-          final.sqlite
-          final.xz
-          final.zstd
-        ];
+        buildInputs = old.buildInputs ++ [ final.xz ];
       });
     })
     # codex-acp pulls in source-built codex even though the CLI uses codex-nix.
