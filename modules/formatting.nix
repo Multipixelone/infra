@@ -39,6 +39,8 @@
             ".tack/default.nix"
             ".tack/pins.lock.json"
             ".tack/pins.toml"
+            ".tack/diffs/*"
+            ".tack/patches/**"
             "*.fish"
             "**/.gitkeep"
             "**/*.key"

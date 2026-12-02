@@ -89,6 +89,9 @@ if [[ -f $lock ]]; then
 	cp -p -- "$lock" "$tmp/old/pins.lock.json"
 fi
 cp -- .tack/default.nix "$tmp/candidate/default.nix"
+if [[ -d .tack/patches ]]; then
+	cp -R -- .tack/patches "$tmp/candidate/patches"
+fi
 cp -- "$tmp/rendered.toml" "$tmp/candidate/pins.toml"
 
 if (($#)); then
@@ -156,5 +159,10 @@ if ! cmp -s "$tmp/candidate/pins.lock.json" "$lock"; then
 fi
 if ! cmp -s "$tmp/rendered.toml" "$manifest"; then
 	mv -f -- "$tmp/rendered.toml" "$manifest"
+fi
+# Tack writes a combined diff per patched pin; the resolver verifies it.
+if [[ -d $tmp/candidate/diffs ]]; then
+	rm -rf -- .tack/diffs
+	cp -R -- "$tmp/candidate/diffs" .tack/diffs
 fi
 promoting=false

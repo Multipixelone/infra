@@ -18,6 +18,7 @@ let
     "submodules"
     "group"
     "follows"
+    "patches"
   ];
   groups = builtins.filter isString (map (pin: pin.group or null) (builtins.attrValues inputs));
   quote = text: if isString text then toJSON text else throw "Expected a string";
@@ -29,6 +30,8 @@ let
       } }"
     else if field == "submodules" && isBool value then
       toJSON value
+    else if field == "patches" && builtins.isList value then
+      "[" + concatStringsSep ", " (map quote value) + "]"
     else
       quote value;
   renderPin =
@@ -42,7 +45,7 @@ let
     else if builtins.elem name groups then
       throw "${location}: a group cannot share an input name"
     else if !isAttrs pin || !(pin ? url) || removeAttrs pin fields != { } then
-      throw "${location}: expected url and optional type, dir, submodules, group, or follows"
+      throw "${location}: expected url and optional type, dir, submodules, group, follows, or patches"
     else
       concatStringsSep "\n" (
         [ "[inputs.${name}]" ]
