@@ -1,0 +1,28 @@
+diff --git a/src/mux.rs b/src/mux.rs
+index 7affe6b..2a9b0ce 100644
+--- a/src/mux.rs
++++ b/src/mux.rs
+@@ -76,10 +76,20 @@ impl Multiplexer {
+                 command.args([
+                     "action",
+                     "new-pane",
+-                    "-d",
+-                    "down",
++                    "--floating",
++                    "--pinned",
++                    "true",
++                    "--no-focus",
++                    "--name",
++                    "direnv",
+                     "--width",
+-                    PANE_HEIGHT,
++                    "40%",
++                    "--height",
++                    "25%",
++                    "-x",
++                    "59%",
++                    "-y",
++                    "74%",
+                     "--close-on-exit",
+                     "--",
+                 ]);

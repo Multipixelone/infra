@@ -86,6 +86,12 @@ follows = { "nixpkgs" = "nixpkgs" }
 url = "https://flakehub.com/f/DeterminateSystems/determinate/3"
 group = "macos-platform"
 
+[inputs.direnv-instant]
+url = "github:Mic92/direnv-instant"
+group = "repo-tooling"
+follows = { "flake-parts" = "flake-parts", "nixpkgs" = "nixpkgs" }
+patches = ["patches/direnv-instant/zellij-float.patch"]
+
 [inputs.disko]
 url = "github:nix-community/disko"
 group = "nixos-provisioning"

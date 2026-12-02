@@ -1,0 +1,27 @@
+diff --git a/src/mux.rs b/src/mux.rs
+--- a/src/mux.rs
++++ b/src/mux.rs
+@@ -76,10 +76,20 @@
+                 command.args([
+                     "action",
+                     "new-pane",
+-                    "-d",
+-                    "down",
++                    "--floating",
++                    "--pinned",
++                    "true",
++                    "--no-focus",
++                    "--name",
++                    "direnv",
+                     "--width",
+-                    PANE_HEIGHT,
++                    "40%",
++                    "--height",
++                    "25%",
++                    "-x",
++                    "59%",
++                    "-y",
++                    "74%",
+                     "--close-on-exit",
+                     "--",
+                 ]);
