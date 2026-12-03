@@ -1,4 +1,3 @@
-# FIXME https://github.com/NixOS/nixpkgs/issues/370185
 {
   flake.modules.nixos.pc = {
     boot.supportedFilesystems = [ "nfs" ];
