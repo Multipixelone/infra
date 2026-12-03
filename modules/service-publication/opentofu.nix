@@ -192,7 +192,19 @@ args@{
           runtimeInputs = [ pkgs.coreutils ];
           text = ''
             : "''${SERVICE_PUBLICATION_TEST_COMMAND_LOG:?test command log is required}"
-            printf '%s %s\n' ${lib.escapeShellArg name} "$*" >> "$SERVICE_PUBLICATION_TEST_COMMAND_LOG"
+            ${
+              if name == "nom" then
+                ''
+                  # Preserve argument boundaries: a whole list passed as one argument
+                  # is not a valid multi-host build.
+                  { printf 'nom'; printf ' <%s>' "$@"; printf '\n'; } >> "$SERVICE_PUBLICATION_TEST_COMMAND_LOG"
+                  exit "''${SERVICE_PUBLICATION_TEST_NOM_STATUS:-0}"
+                ''
+              else
+                ''
+                  printf '%s %s\n' ${lib.escapeShellArg name} "$*" >> "$SERVICE_PUBLICATION_TEST_COMMAND_LOG"
+                ''
+            }
             ${lib.optionalString (name == "colmena") ''
               if [[ ''${1:-} == build && ''${SERVICE_PUBLICATION_TEST_FAIL_COLMENA_BUILD:-} == 1 ]]; then
                 echo "error: a node failed to evaluate or build" >&2
@@ -220,8 +232,30 @@ args@{
             ''}
           '';
         };
+      # Stub the evaluator's JSON response, not the hive selection expression.
+      servicePublicationDeployTestNix = pkgs.writeShellApplication {
+        name = "nix";
+        text = ''
+          : "''${SERVICE_PUBLICATION_TEST_COMMAND_LOG:?test command log is required}"
+          if [[ " $* " != *" eval "* || " $* " != *" $PWD#colmenaHive "* ||
+            " $* " != *" --json "* || " $* " != *" --apply "* ]]; then
+            echo "expected nix eval of this repository's colmenaHive with --json and --apply" >&2
+            exit 1
+          fi
+          printf '%s\n' 'nix eval' >> "$SERVICE_PUBLICATION_TEST_COMMAND_LOG"
+          case ''${SERVICE_PUBLICATION_TEST_NIX_EVAL:-supported} in
+            failure) exit 1 ;;
+            unsupported) printf '%s\n' '{"supported":false,"reason":"unsupported hive"}' ;;
+            supported)
+              printf '%s\n' '{"supported":true,"drvPaths":{"link":"/nix/store/00000000000000000000000000000000-link.drv","marin":"/nix/store/11111111111111111111111111111111-marin.drv"}}'
+              ;;
+            *) exit 2 ;;
+          esac
+        '';
+      };
       servicePublicationDeployTestTool = pkgs.callPackage "${rootPath}/pkgs/service-publication-deploy" {
         colmena = servicePublicationDeployTestCommand "colmena";
+        nix-output-monitor = servicePublicationDeployTestCommand "nom";
         privilegeCommand = lib.getExe servicePublicationDeployTestPrivilege;
         servicePublicationSmoke = servicePublicationDeployTestCommand "service-publication-smoke";
         servicePublicationTofu = servicePublicationDeployTestCommand "service-publication-tofu";
@@ -475,6 +509,8 @@ args@{
           }
           ''
             set -euo pipefail
+            # The Nix builder itself may be attached to a PTY.
+            export TERM=dumb
             mkdir -p source/infra/service-publication
             cd source
             git init --quiet
@@ -639,6 +675,8 @@ args@{
             nativeBuildInputs = [
               pkgs.gitMinimal
               pkgs.jq
+              pkgs.util-linux
+              servicePublicationDeployTestNix
             ];
           }
           ''
@@ -661,12 +699,18 @@ args@{
             privilege_log="$PWD/privilege.log"
             smoke_count="$PWD/smoke-count"
             expected_revision=$(git rev-parse HEAD)
+            export SERVICE_PUBLICATION_TEST_COMMAND_LOG="$command_log"
+            export SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG="$privilege_log"
+            export SERVICE_PUBLICATION_TEST_SMOKE_COUNT="$smoke_count"
+            export TERM=dumb
 
-            run_deploy() {
-              SERVICE_PUBLICATION_TEST_COMMAND_LOG="$command_log" \
-              SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG="$privilege_log" \
-              SERVICE_PUBLICATION_TEST_SMOKE_COUNT="$smoke_count" \
-                "$deploy/bin/service-publication-deploy" "$@"
+            run_deploy() { "$deploy/bin/service-publication-deploy" "$@"; }
+
+            run_terminal_apply() {
+              # Give only stderr a PTY, even when running under the Nix builder.
+              TERM=xterm-256color SHELL=${lib.getExe pkgs.bash} script -qec \
+                'exec "$deploy/bin/service-publication-deploy" apply </dev/null >terminal-apply.log' \
+                /dev/null </dev/null
             }
 
             assert_lan_dns_phases() {
@@ -698,8 +742,14 @@ args@{
             [[ ! -e $revision_file ]]
 
             rm -f "$command_log" "$privilege_log" "$smoke_count"
-            SERVICE_PUBLICATION_BOOTSTRAP=1 run_deploy apply
+            TERM=xterm-256color SERVICE_PUBLICATION_BOOTSTRAP=1 run_deploy apply 2> bootstrap.log
             [[ $(<"$revision_file") == "$expected_revision" ]]
+            grep -Fqx 'colmena build --evaluator streaming --on @service-publication' "$command_log"
+            if grep -Eq '^(nix eval|nom )' "$command_log"; then
+              echo "a deploy with redirected stderr used the live build tree" >&2
+              cat "$command_log" >&2
+              exit 1
+            fi
             grep -Fq "install -d -m 0750 $state_arg" "$privilege_log"
             grep -Fq "tee $state_arg/last-successful-revision" "$privilege_log"
             assert_lan_dns_phases
@@ -748,7 +798,6 @@ args@{
                 cat "$command_log" >&2
                 exit 1
               fi
-              grep -Fq 'colmena build' "$command_log"
               if grep -Fq "tee $state_arg/last-successful-revision" "$privilege_log"; then
                 echo "a deploy with a failed host build rewrote revision state" >&2
                 exit 1
@@ -763,21 +812,66 @@ args@{
             withdrawn_revision=$(git rev-parse HEAD)
             printf '%s\n' "$published_revision" > "$revision_file"
 
+            # An unsupported hive must use the original build barrier, unlike
+            # a failed evaluation, which must stop without attempting any build.
             rm -f "$command_log" "$privilege_log" "$smoke_count"
-            if SERVICE_PUBLICATION_TEST_FAIL_COLMENA_BUILD=1 run_deploy apply; then
-              echo "a withdrawal deploy succeeded although a host failed to build" >&2
+            if SERVICE_PUBLICATION_TEST_NIX_EVAL=unsupported SERVICE_PUBLICATION_TEST_FAIL_COLMENA_BUILD=1 run_terminal_apply; then
+              echo "a terminal withdrawal succeeded despite a failed fallback Colmena build" >&2
               exit 1
             fi
-            assert_nothing_applied "a withdrawal with a failed host build withdrew from Cloudflare or activated a host"
+            grep -Fqx 'nix eval' "$command_log"
+            if [[ $(grep -E '^(nom |colmena build)' "$command_log") != 'colmena build --evaluator streaming --on @service-publication' ]]; then
+              echo "the unsupported hive did not fall back to the original Colmena build" >&2
+              cat "$command_log" >&2
+              exit 1
+            fi
+            assert_nothing_applied "a failed fallback Colmena build did not stop the withdrawal"
             [[ $(<"$revision_file") == "$published_revision" ]]
 
-            # The same fixture does reach the withdrawal branch once the build
-            # succeeds, so the case above did not stop at some earlier guard.
+            assert_one_nom_build() {
+              local build
+              build=$(grep -E '^(nom |colmena build)' "$command_log")
+              if [[ $build == *$'\n'* || $build != 'nom <build> '* || $build != *' <--no-link>'* ||
+                $build != *' </nix/store/00000000000000000000000000000000-link.drv^*>'* ||
+                $build != *' </nix/store/11111111111111111111111111111111-marin.drv^*>'* ]]; then
+                echo "expected one nom build for both derivations and no colmena build" >&2
+                cat "$command_log" >&2
+                exit 1
+              fi
+            }
+
             rm -f "$command_log" "$privilege_log" "$smoke_count"
-            run_deploy apply
-            if [[ $(grep -E '^(colmena apply|service-publication-tofu apply)' "$command_log" |
-              head -n1) != 'service-publication-tofu apply'* ]]; then
-              echo "the withdrawal fixture did not withdraw from Cloudflare before host deployment" >&2
+            if SERVICE_PUBLICATION_TEST_NIX_EVAL=failure run_terminal_apply; then
+              echo "a terminal withdrawal succeeded despite failed hive evaluation" >&2
+              exit 1
+            fi
+            grep -Fqx 'nix eval' "$command_log"
+            if grep -Eq '^(nom |colmena build)' "$command_log"; then
+              echo "a failed hive evaluation reached a build" >&2
+              cat "$command_log" >&2
+              exit 1
+            fi
+            assert_nothing_applied "failed hive evaluation did not stop the withdrawal"
+            [[ $(<"$revision_file") == "$published_revision" ]]
+
+            rm -f "$command_log" "$privilege_log" "$smoke_count"
+            if SERVICE_PUBLICATION_TEST_NOM_STATUS=1 run_terminal_apply; then
+              echo "a terminal withdrawal succeeded despite a failed nom build" >&2
+              exit 1
+            fi
+            assert_one_nom_build
+            assert_nothing_applied "a failed nom build did not stop the withdrawal"
+            [[ $(<"$revision_file") == "$published_revision" ]]
+
+            # The same fixture reaches withdrawal once the prebuild succeeds:
+            # complete the build before touching Cloudflare, then deploy hosts.
+            rm -f "$command_log" "$privilege_log" "$smoke_count"
+            run_terminal_apply
+            assert_one_nom_build
+            mapfile -t steps < <(grep -E '^(nom |colmena apply|service-publication-tofu apply)' "$command_log")
+            if [[ ''${steps[0]:-} != 'nom <build> '* || ''${steps[1]:-} != 'service-publication-tofu apply' ||
+              ''${steps[2]:-} != 'colmena apply '* ]]; then
+              echo "the terminal withdrawal did not build, withdraw from Cloudflare, then deploy hosts" >&2
               cat "$command_log" >&2
               exit 1
             fi
@@ -789,6 +883,7 @@ args@{
               echo "a publication deploy succeeded although a host failed to build" >&2
               exit 1
             fi
+            grep -Fq 'colmena build' "$command_log"
             assert_nothing_applied "a publication with a failed host build activated a host or applied Cloudflare"
             [[ $(<"$revision_file") == "$withdrawn_revision" ]]
 
@@ -811,6 +906,7 @@ args@{
           }
           ''
             set -euo pipefail
+            export TERM=dumb
             mkdir -p source/infra/service-publication
             cd source
             git init --quiet

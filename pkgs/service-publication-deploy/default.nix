@@ -5,6 +5,7 @@
   curl,
   gitMinimal,
   jq,
+  nix-output-monitor,
   privilegeCommand ? "/run/wrappers/bin/sudo",
   servicePublicationSmoke,
   servicePublicationTofu,
@@ -23,6 +24,7 @@ writeShellApplication {
     curl
     gitMinimal
     jq
+    nix-output-monitor
     openssh
     servicePublicationSmoke
     servicePublicationTofu
@@ -408,8 +410,99 @@ writeShellApplication {
     # that would happen after Cloudflare publication had already been taken
     # down. This separate build of every node is the barrier: it forces those
     # failures here, before anything external or on a host has changed.
+    #
+    # On a terminal the barrier builds the same derivations through
+    # nix-output-monitor, so the operator sees one live tree for every host
+    # instead of Colmena's per-node spinners. The plan below is read from the
+    # flake's colmenaHive, the same hive Colmena loads: the `service-publication`
+    # tag over hive.deploymentConfig is how `--on @service-publication` selects
+    # (a glob without metacharacters matches only that tag), and
+    # hive.evalSelectedDrvPaths is the attribute Colmena's own evaluator reads
+    # the system profiles from (hive schema v0.5). The build stays local, as
+    # `colmena build` realises a profile without buildOnTarget locally, and
+    # --no-link leaves no result symlink, as Colmena keeps none without
+    # --keep-result. Anything that would make `colmena build` do something else
+    # (remote builders from meta.machinesFile, buildOnTarget, deployment keys
+    # Colmena validates before building, another hive schema) keeps the plain
+    # colmena build, and so does any output that is not a terminal. An
+    # evaluation or build failure stops the deploy exactly as before.
+    prebuild_plan_expr='
+      hive:
+      let
+        tag = "service-publication";
+        schema = hive.__schema or null;
+      in
+      if schema != "v0.5" then
+        {
+          supported = false;
+          reason = "the colmenaHive schema is " + builtins.toJSON schema + ", not v0.5";
+        }
+      else
+        let
+          configs = hive.deploymentConfig;
+          config = name: builtins.getAttr name configs;
+          selected = builtins.filter (name: builtins.elem tag (config name).tags) (builtins.attrNames configs);
+          machinesFile = hive.metaConfig.machinesFile or null;
+          unsupported =
+            (if machinesFile != null then [ "meta.machinesFile sends builds to remote builders" ] else [ ])
+            ++ builtins.concatMap (
+              name:
+              (if (config name).buildOnTarget then [ (name + " sets deployment.buildOnTarget") ] else [ ])
+              ++ (if builtins.attrNames (config name).keys != [ ] then [ (name + " declares deployment.keys") ] else [ ])
+            ) selected;
+        in
+        if unsupported != [ ] then
+          {
+            supported = false;
+            reason = builtins.concatStringsSep "; " unsupported;
+          }
+        else
+          {
+            supported = true;
+            drvPaths = hive.evalSelectedDrvPaths selected;
+          }
+    '
+
+    prebuild_with_colmena() {
+      colmena build --evaluator streaming --on @service-publication
+    }
+
+    prebuild_publication_hosts() {
+      if [[ ! -t 2 || ''${TERM:-dumb} == dumb ]]; then
+        prebuild_with_colmena
+        return
+      fi
+      local plan supported reason drv_text host drv
+      local built_hosts=() installables=()
+      echo "evaluating the colmenaHive derivations of every host tagged service-publication" >&2
+      plan=$(nix --extra-experimental-features 'nix-command flakes' eval --json \
+        "$repo_root#colmenaHive" --apply "$prebuild_plan_expr") || return 1
+      supported=$(jq -r '.supported' <<<"$plan") || return 1
+      if [[ $supported != true ]]; then
+        reason=$(jq -r '.reason' <<<"$plan") || return 1
+        echo "building through colmena without the live build tree: $reason" >&2
+        prebuild_with_colmena
+        return
+      fi
+      drv_text=$(jq -r '.drvPaths | to_entries[] | "\(.key)\t\(.value)"' <<<"$plan") || return 1
+      if [[ -z $drv_text ]]; then
+        echo "no host carries the service-publication tag; nothing to build" >&2
+        return 0
+      fi
+      while IFS=$'\t' read -r host drv; do
+        if [[ $drv != /*.drv ]]; then
+          echo "the hive returned $drv for $host, which is not a store derivation" >&2
+          return 1
+        fi
+        built_hosts+=("$host")
+        installables+=("$drv^*")
+      done <<<"$drv_text"
+      echo "building ''${built_hosts[*]}" >&2
+      nom build --extra-experimental-features nix-command --no-link "''${installables[@]}"
+    }
+
     stage "build every publication host before touching external state"
-    if ! colmena build --evaluator streaming --on @service-publication; then
+    if ! prebuild_publication_hosts; then
       echo "a publication host failed to build; no external change has been made yet and no host was deployed" >&2
       exit 1
     fi
