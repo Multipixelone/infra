@@ -147,8 +147,11 @@ writeShellApplication {
           return 1
         fi
         if ((edge_dns_deadline == 0)); then
-          # Blocky caches negative replies for 30 minutes by default. Use one
-          # shared retry window per smoke run with some room for upstream DNS.
+          # The publication resolvers (Link, Impa) now hold negative replies
+          # for 1 minute (caching.cacheTimeNegative in modules/network/pihole.nix)
+          # rather than Blocky's 30-minute default. The window still covers that
+          # default, for a resolver not yet running the shorter setting, plus
+          # room for upstream DNS. One shared window serves the whole smoke run.
           edge_dns_deadline=$((SECONDS + 2100))
         fi
         if ((SECONDS >= edge_dns_deadline)); then

@@ -23,6 +23,9 @@ in
       isObservabilityHub = config.networking.hostName == observability.hubHost;
       isImpa = config.networking.hostName == "impa";
       isObservedResolver = isObservabilityHub || isImpa;
+      # The site resolvers that answer for published service names. Other edge
+      # importers (desktops via `pc`) keep Blocky's defaults.
+      isPublicationResolver = lib.elem config.networking.hostName publication.sites.nyc.internalDnsHosts;
       lanAddress = (hostRegistry.${config.networking.hostName} or { homeAddress = null; }).homeAddress;
       blockGroups = [
         "ads"
@@ -370,6 +373,14 @@ in
             minTime = "5m";
             maxTime = "30m";
             prefetching = true;
+          }
+          // lib.optionalAttrs isPublicationResolver {
+            # Blocky holds NXDOMAIN and empty answers for 30m by default
+            # (Caching.CacheTimeNegative in Blocky's config/caching.go), so a
+            # name queried before its record existed stays unresolvable long
+            # after publication. minTime clamps only positive answer records,
+            # not this lifetime.
+            cacheTimeNegative = "1m";
           };
         };
       };
