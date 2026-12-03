@@ -1256,7 +1256,6 @@ in
               action = "blue";
             };
 
-            # TODO: enable these again when https://github.com/kergoth/beets-stylize/pull/94 is fixed :-)
             item_formats = {
               format_item = "%ifdef{id,$format_id }%if{$singleton,,$format_album_title %nocolor{| }}$format_year %nocolor{- }$format_track";
 
