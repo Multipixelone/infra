@@ -17,8 +17,7 @@
           with pkgs;
           [
             ethtool
-            # FIXME: just buckets of build errors w/ this one.
-            # wifite2
+            wifite2
           ]
         );
     };
