@@ -186,6 +186,12 @@ args@{
           text = ''
             : "''${SERVICE_PUBLICATION_TEST_COMMAND_LOG:?test command log is required}"
             printf '%s %s\n' ${lib.escapeShellArg name} "$*" >> "$SERVICE_PUBLICATION_TEST_COMMAND_LOG"
+            ${lib.optionalString (name == "colmena") ''
+              if [[ ''${1:-} == build && ''${SERVICE_PUBLICATION_TEST_FAIL_COLMENA_BUILD:-} == 1 ]]; then
+                echo "error: a node failed to evaluate or build" >&2
+                exit 1
+              fi
+            ''}
             ${lib.optionalString (name == "service-publication-smoke") ''
               if [[ ''${1:-} == lan ]]; then
                 if [[ ''${SERVICE_PUBLICATION_ALLOW_UNPUBLISHED_DNS:-} == 1 ]]; then
@@ -676,6 +682,61 @@ args@{
               echo "dirty emergency apply rewrote revision state" >&2
               exit 1
             fi
+            git checkout --quiet -- infra/service-publication/registry.json
+
+            # A host that fails to evaluate or build must stop the deploy before
+            # anything external or on a host changes. In the withdrawal branch
+            # Cloudflare goes first, so a late build failure would leave routes
+            # withdrawn with hosts still serving the previous config.
+            assert_nothing_applied() {
+              if grep -Eq '^(colmena apply|service-publication-tofu apply)' "$command_log"; then
+                echo "$1" >&2
+                cat "$command_log" >&2
+                exit 1
+              fi
+              grep -Fq 'colmena build' "$command_log"
+              if grep -Fq "tee $state_arg/last-successful-revision" "$privilege_log"; then
+                echo "a deploy with a failed host build rewrote revision state" >&2
+                exit 1
+              fi
+            }
+            printf '%s\n' \
+              '{"applications":{"app":{"canonical":"app.example.invalid"}},"routes":{"app/root":{"public":true,"proxy":{"host":"link","lanAddress":"192.0.2.10"}}},"internalProbes":[],"cloudflare":{"tunnel":{"ingressHost":{}}}}' \
+              > infra/service-publication/registry.json
+            git commit --quiet -am published
+            published_revision=$(git rev-parse HEAD)
+            git revert --quiet --no-edit HEAD
+            withdrawn_revision=$(git rev-parse HEAD)
+            printf '%s\n' "$published_revision" > "$revision_file"
+
+            rm -f "$command_log" "$privilege_log" "$smoke_count"
+            if SERVICE_PUBLICATION_TEST_FAIL_COLMENA_BUILD=1 run_deploy apply; then
+              echo "a withdrawal deploy succeeded although a host failed to build" >&2
+              exit 1
+            fi
+            assert_nothing_applied "a withdrawal with a failed host build withdrew from Cloudflare or activated a host"
+            [[ $(<"$revision_file") == "$published_revision" ]]
+
+            # The same fixture does reach the withdrawal branch once the build
+            # succeeds, so the case above did not stop at some earlier guard.
+            rm -f "$command_log" "$privilege_log" "$smoke_count"
+            run_deploy apply
+            if [[ $(grep -E '^(colmena apply|service-publication-tofu apply)' "$command_log" |
+              head -n1) != 'service-publication-tofu apply'* ]]; then
+              echo "the withdrawal fixture did not withdraw from Cloudflare before host deployment" >&2
+              cat "$command_log" >&2
+              exit 1
+            fi
+            [[ $(<"$revision_file") == "$withdrawn_revision" ]]
+
+            git revert --quiet --no-edit HEAD
+            rm -f "$command_log" "$privilege_log" "$smoke_count"
+            if SERVICE_PUBLICATION_TEST_FAIL_COLMENA_BUILD=1 run_deploy apply; then
+              echo "a publication deploy succeeded although a host failed to build" >&2
+              exit 1
+            fi
+            assert_nothing_applied "a publication with a failed host build activated a host or applied Cloudflare"
+            [[ $(<"$revision_file") == "$withdrawn_revision" ]]
 
             rm -rf "$state_dir"
             rm -f "$command_log" "$privilege_log" "$smoke_count"

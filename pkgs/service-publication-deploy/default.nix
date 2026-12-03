@@ -320,12 +320,15 @@ writeShellApplication {
       bash -c "$SERVICE_PUBLICATION_EXTERNAL_PROBE_COMMAND"
     }
 
-    # Colmena builds every selected node before it pushes any of them, so a node
-    # that does not evaluate or build aborts the deploy - and in the withdrawal
-    # branch it would do so after Cloudflare publication had already been torn
-    # down. Force that failure here, where nothing external has moved yet.
+    # Colmena can evaluate, build and activate each node as soon as that node is
+    # ready, so `colmena apply` alone does not guarantee that every node builds
+    # before any of them is activated. A node that fails to evaluate or build
+    # could then leave the deploy half applied, and in the withdrawal branch
+    # that would happen after Cloudflare publication had already been taken
+    # down. This separate build of every node is the barrier: it forces those
+    # failures here, before anything external or on a host has changed.
     stage "build every publication host before touching external state"
-    if ! colmena build --on @service-publication; then
+    if ! colmena build --evaluator streaming --on @service-publication; then
       echo "a publication host failed to build; no external change has been made yet and no host was deployed" >&2
       exit 1
     fi
@@ -334,10 +337,10 @@ writeShellApplication {
       stage "withdraw external reachability before local removal"
       service-publication-tofu apply
       stage "deploy generated NixOS service configuration"
-      colmena apply --on @service-publication
+      colmena apply --evaluator streaming --on @service-publication
     else
       stage "deploy generated NixOS service configuration"
-      colmena apply --on @service-publication
+      colmena apply --evaluator streaming --on @service-publication
       stage "prove LAN origin readiness (and the VPN view when a probe is configured) before publication"
       run_internal_smoke pre-publication
       stage "apply Access-protected Cloudflare publication"
