@@ -143,16 +143,39 @@ args@{
           exec "$@"
         '';
       };
+      # Behaves like ssh for the deploy's host probe: a connection failure exits
+      # 255, otherwise the remote command runs under a real shell and its exit
+      # status is returned. Each host's filesystem is a directory under
+      # SERVICE_PUBLICATION_TEST_REMOTE_ROOT, so an absent or unreadable
+      # /etc/service-publication/revision has the exit status and output it has
+      # on a real host, whatever command the deploy sends to inspect it.
       servicePublicationDeployTestSsh = pkgs.writeShellApplication {
         name = "service-publication-test-ssh";
-        runtimeInputs = [ pkgs.coreutils ];
+        runtimeInputs = [
+          pkgs.bash
+          pkgs.coreutils
+        ];
         text = ''
           : "''${SERVICE_PUBLICATION_TEST_SSH_LOG:?test ssh log is required}"
+          : "''${SERVICE_PUBLICATION_TEST_REMOTE_ROOT:?test remote root is required}"
           printf '%s\n' "$*" >> "$SERVICE_PUBLICATION_TEST_SSH_LOG"
           if [[ ''${SERVICE_PUBLICATION_TEST_SSH_FAIL:-} == 1 ]]; then
+            echo "ssh: connect to host: Connection timed out" >&2
             exit 255
           fi
-          printf '%s\n' "''${SERVICE_PUBLICATION_TEST_SSH_REVISION-}"
+          while (($# > 0)); do
+            case $1 in
+              -o) shift 2 ;;
+              -*) shift ;;
+              *) break ;;
+            esac
+          done
+          host=$1
+          shift
+          remote_etc="$SERVICE_PUBLICATION_TEST_REMOTE_ROOT/$host/etc/service-publication"
+          remote_command="$*"
+          remote_command=''${remote_command//\/etc\/service-publication/$remote_etc}
+          exec bash -c "$remote_command"
         '';
       };
       servicePublicationDeployTestCommand =
@@ -437,13 +460,30 @@ args@{
             privilege_log="$PWD/privilege.log"
             smoke_count="$PWD/smoke-count"
             ssh_log="$PWD/ssh.log"
+            remote_root="$(dirname "$PWD")/remote"
+            link_revision="$remote_root/colmena.link/etc/service-publication/revision"
             export SERVICE_PUBLICATION_TEST_COMMAND_LOG="$command_log"
             export SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG="$privilege_log"
             export SERVICE_PUBLICATION_TEST_SMOKE_COUNT="$smoke_count"
             export SERVICE_PUBLICATION_TEST_SSH_LOG="$ssh_log"
+            export SERVICE_PUBLICATION_TEST_REMOTE_ROOT="$remote_root"
+            mkdir -p "$(dirname "$link_revision")"
 
             reset_logs() {
               rm -f "$command_log" "$privilege_log" "$smoke_count" "$ssh_log"
+            }
+
+            # The host has a generated revision file holding this content.
+            set_link_revision() {
+              printf '%s\n' "$1" > "$link_revision"
+            }
+
+            assert_no_host_or_cloudflare_change() {
+              if grep -Eq '^(colmena |service-publication-tofu apply)' "$command_log" 2>/dev/null; then
+                echo "$1" >&2
+                cat "$command_log" >&2
+                exit 1
+              fi
             }
 
             run_deploy() { "$deploy/bin/service-publication-deploy" "$@"; }
@@ -458,7 +498,7 @@ args@{
             fi
 
             reset_logs
-            export SERVICE_PUBLICATION_TEST_SSH_REVISION="$applied"
+            set_link_revision "$applied"
             run_deploy apply
             grep -Fq colmena.link "$ssh_log"
             if grep -Fq colmena.iot "$ssh_log"; then
@@ -467,7 +507,7 @@ args@{
             fi
 
             reset_logs
-            SERVICE_PUBLICATION_TEST_SSH_REVISION=0000
+            set_link_revision 0000
             if run_deploy apply 2> drift.log; then
               echo "apply classified additions and removals against a stale ledger" >&2
               exit 1
@@ -484,16 +524,50 @@ args@{
             unset SERVICE_PUBLICATION_IGNORE_HOST_REVISION
             grep -Fq 'colmena apply' "$command_log"
 
+            # A reachable host that predates on-host revision tracking has no
+            # revision file; reading it fails like a real cat (status 1, no
+            # output). That is not an unreachable host: the deploy installs
+            # the file, so it must proceed rather than demand an override.
             reset_logs
-            unset SERVICE_PUBLICATION_TEST_SSH_REVISION
-            run_deploy apply
+            rm -f "$link_revision"
+            if ! run_deploy apply 2> untracked.log; then
+              echo "a reachable host without a revision file was treated as unreadable" >&2
+              cat untracked.log >&2
+              exit 1
+            fi
+            grep -Fq 'no applied revision recorded on link' untracked.log
+            if grep -Fq 'could not read' untracked.log; then
+              echo "a reachable host without a revision file was reported unreadable" >&2
+              cat untracked.log >&2
+              exit 1
+            fi
+            grep -Fq 'colmena apply' "$command_log"
+
+            # A revision file that exists but cannot be read says nothing about
+            # what the host runs, so it still blocks classification.
+            reset_logs
+            set_link_revision "$applied"
+            chmod 000 "$link_revision"
+            if [[ -r $link_revision ]]; then
+              echo "harness: the build user can read a mode-000 file; the unreadable case cannot be exercised" >&2
+              exit 1
+            fi
+            if run_deploy apply 2> unreadable.log; then
+              echo "apply proceeded past an unreadable applied revision" >&2
+              exit 1
+            fi
+            grep -Fq 'could not read /etc/service-publication/revision from link' unreadable.log
+            assert_no_host_or_cloudflare_change "an unreadable applied revision built or deployed something"
+            chmod 644 "$link_revision"
 
             reset_logs
             export SERVICE_PUBLICATION_TEST_SSH_FAIL=1
-            if run_deploy apply; then
+            if run_deploy apply 2> unreachable.log; then
               echo "apply proceeded without reading an applied revision" >&2
               exit 1
             fi
+            grep -Fq 'could not read /etc/service-publication/revision from link' unreachable.log
+            assert_no_host_or_cloudflare_change "an unreachable host built or deployed something"
 
             touch "$out"
           '';

@@ -95,22 +95,47 @@ writeShellApplication {
     # host is only described by that ledger while no generic deploy (just
     # rebuild, just colmena-apply, a tag deploy) has shipped registry-derived
     # config behind this wrapper's back. Ask the hosts rather than trusting it.
+    #
+    # The probe reports through its exit status, never through stderr text:
+    #   0   the file exists and was read (its content is on stdout)
+    #   3   the file is genuinely absent: no entry under a searchable
+    #       directory, or no directory at all (a host that predates tracking)
+    #   4   the file (or its directory) exists but could not be read
+    # ssh itself exits 255 on connection, authentication or host-key failure,
+    # and any other status is an unexpected remote failure. Only 3 counts as
+    # absence. It runs under /bin/sh -c so the remote login shell does not matter.
     assert_hosts_match_ledger() {
       local ledger=$1
-      local expected hosts host applied
+      local expected hosts host applied status probe
+      local revision_dir=''${applied_revision_file%/*}
+      local revision_parent=''${revision_dir%/*}
       local drifted=() unreachable=() untracked=()
       expected=$(printf '%s' "$(git show "$ledger:$registry")" | sha256sum | cut -d' ' -f1)
       hosts=$(publication_hosts "$registry")
+      # -e is also false when a component cannot be searched, so absence is
+      # only concluded from a directory the probe can actually search.
+      probe="if [ -e $applied_revision_file ] || [ -L $applied_revision_file ]; then cat $applied_revision_file || exit 4;"
+      probe+=" elif [ ! -e $revision_dir ] && [ ! -L $revision_dir ] && [ -d $revision_parent ] && [ -x $revision_parent ]; then exit 3;"
+      probe+=" elif [ -d $revision_dir ] && [ -x $revision_dir ]; then exit 3;"
+      probe+=" else exit 4; fi"
       while read -r host; do
         [[ -n $host ]] || continue
-        if ! applied=$("$ssh_command" -o BatchMode=yes -o ConnectTimeout=10 \
-          "colmena.$host" "cat $applied_revision_file 2>/dev/null"); then
-          unreachable+=("$host")
-        elif [[ -z $applied ]]; then
-          untracked+=("$host")
-        elif [[ $applied != "$expected" ]]; then
-          drifted+=("$host runs $applied")
-        fi
+        status=0
+        applied=$("$ssh_command" -o BatchMode=yes -o ConnectTimeout=10 \
+          "colmena.$host" "/bin/sh -c '$probe'") || status=$?
+        case $status in
+        0)
+          if [[ -z $applied ]]; then
+            unreachable+=("$host (the file exists but is empty)")
+          elif [[ $applied != "$expected" ]]; then
+            drifted+=("$host runs $applied")
+          fi
+          ;;
+        3) untracked+=("$host") ;;
+        4) unreachable+=("$host (the file exists but the remote read failed)") ;;
+        255) unreachable+=("$host (ssh connection, authentication or host identity failed with status 255)") ;;
+        *) unreachable+=("$host (the remote probe failed with unexpected status $status)") ;;
+        esac
       done <<<"$hosts"
 
       if ((''${#untracked[@]} > 0)); then
