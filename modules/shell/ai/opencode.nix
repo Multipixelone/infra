@@ -569,7 +569,12 @@
             plugins = [ "opencode-visual-cache@${visualCacheVersion}" ];
             # Stylix and the catppuccin module are both disabled for opencode
             # above, so pick its built-in theme here.
-            theme.name = "catppuccin";
+            # Pin dark: "system" probes the terminal background via OSC 11,
+            # which mosh doesn't forward, so it falls back to light (Latte).
+            theme = {
+              name = "catppuccin";
+              mode = "dark";
+            };
           };
         };
 
