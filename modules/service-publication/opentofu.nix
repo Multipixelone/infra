@@ -89,6 +89,13 @@ args@{
           if [[ -n ''${SERVICE_PUBLICATION_TEST_TOFU_ENV_LOG:-} ]]; then
             env | grep -E '^CLOUDFLARE_' >> "$SERVICE_PUBLICATION_TEST_TOFU_ENV_LOG" || true
           fi
+          if [[ -n ''${SERVICE_PUBLICATION_TEST_TOFU_CACHE_LOG:-} && $* == *" init "* ]]; then
+            printf 'TF_PLUGIN_CACHE_DIR=%s\n' "''${TF_PLUGIN_CACHE_DIR-<unset>}" \
+              >> "$SERVICE_PUBLICATION_TEST_TOFU_CACHE_LOG"
+            printf 'TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=%s\n' \
+              "''${TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE-<unset>}" \
+              >> "$SERVICE_PUBLICATION_TEST_TOFU_CACHE_LOG"
+          fi
           if [[ $* == *" show -json "* ]]; then
             printf '{"resource_changes":%s}\n' "''${SERVICE_PUBLICATION_TEST_RESOURCE_CHANGES:-[]}"
           fi
@@ -1178,6 +1185,70 @@ args@{
                 SERVICE_PUBLICATION_TEST_TOFU_LOG="$tmpdir/tofu.log" \
                 "$wrapper" "$@"
             }
+
+            # The provider plugin cache. Every path is fixture-local and outside
+            # the fixture repository; no operator cache is ever named. An ambient
+            # TF_PLUGIN_CACHE_DIR stands for a cache shared with other projects.
+            cache_root="$(mktemp -d)"
+            trap 'rm -rf "$tmpdir" "$cache_root"' EXIT
+            cache_log="$tmpdir/cache.log"
+            run_cached() {
+              rm -f "$tmpdir/tofu.log" "$cache_log"
+              HOME="$cache_root/home" \
+                XDG_CACHE_HOME="$cache_root/xdg" \
+                TF_PLUGIN_CACHE_DIR="$cache_root/shared" \
+                TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=1 \
+                SERVICE_PUBLICATION_TEST_TOFU_CACHE_LOG="$cache_log" \
+                run_wrapper "$gateTofu" adoption-plan "$@"
+            }
+            private_cache="$cache_root/xdg/service-publication/tofu-plugins"
+
+            run_cached
+            if ! grep -Fxq "TF_PLUGIN_CACHE_DIR=$private_cache" "$cache_log" \
+              || ! grep -Fxq 'TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=<unset>' "$cache_log"; then
+              echo "init did not get exactly the private plugin cache under XDG_CACHE_HOME" >&2
+              cat "$cache_log" >&2
+              exit 1
+            fi
+            if [[ $(stat -c %a "$private_cache") != 700 || -e $cache_root/shared ]]; then
+              echo "the private plugin cache is not mode 0700, or the shared cache was used" >&2
+              exit 1
+            fi
+            # The cache must not be able to change which provider checksums are
+            # trusted, and the packaged backend must still be reconfigured.
+            if ! grep -Eq '(^| )init -reconfigure -backend-config=[^ ]+ -lockfile=readonly$' "$tmpdir/tofu.log"; then
+              echo "init no longer reconfigures the packaged backend with a read-only lock file" >&2
+              cat "$tmpdir/tofu.log" >&2
+              exit 1
+            fi
+
+            # A default cache that is not private is skipped, never exposed.
+            chmod 0775 "$private_cache"
+            run_cached 2> "$tmpdir/unsafe-default.err"
+            grep -Fq 'continuing without a provider plugin cache' "$tmpdir/unsafe-default.err"
+            if ! grep -Fxq 'TF_PLUGIN_CACHE_DIR=<unset>' "$cache_log"; then
+              echo "a group-writable default plugin cache reached init" >&2
+              cat "$cache_log" >&2
+              exit 1
+            fi
+
+            # An explicitly named cache that is not private is refused before
+            # OpenTofu runs at all.
+            set +e
+            SERVICE_PUBLICATION_TOFU_PLUGIN_CACHE_DIR="$private_cache" \
+              run_cached > "$tmpdir/unsafe-explicit.out" 2>&1
+            unsafe_explicit_status=$?
+            set -e
+            if [ "$unsafe_explicit_status" -eq 0 ] \
+              || ! grep -Fq "refusing SERVICE_PUBLICATION_TOFU_PLUGIN_CACHE_DIR=$private_cache" "$tmpdir/unsafe-explicit.out"; then
+              echo "a group-writable explicit plugin cache was not refused" >&2
+              cat "$tmpdir/unsafe-explicit.out" >&2
+              exit 1
+            fi
+            if [ -e "$tmpdir/tofu.log" ]; then
+              echo "a refused explicit plugin cache still reached OpenTofu" >&2
+              exit 1
+            fi
 
             for action in plan apply output; do
               rm -f "$tmpdir/tofu.log"
