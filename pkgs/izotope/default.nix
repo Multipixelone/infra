@@ -50,10 +50,11 @@ let
 
     ${preCommands}
 
-    # TODO need to extract the file path and pass just it to wine after cd to directory
-    if [ -f $FILE ]; then
-      echo "$FILE"
-      cd "$(dirname $FILE)"
+    # Open files relative to their own directory so wine sees a plain filename.
+    if [ -n "$FILE" ] && [ -f "$FILE" ]; then
+      cd "$(dirname "$FILE")"
+      shift
+      set -- "$(basename "$FILE")" "$@"
     fi
 
     wine ${wineFlags} "$GAME_BIN" "$@"
