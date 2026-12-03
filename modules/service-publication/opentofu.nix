@@ -222,6 +222,53 @@ args@{
         sshCommand = lib.getExe servicePublicationDeployTestSsh;
         stateDir = ".service-publication-test-state";
       };
+      # Stands in for curl's TLS readiness attempt. Each hostname has a file
+      # under SERVICE_PUBLICATION_TEST_CURL_DIR listing the exit statuses of its
+      # successive attempts, one per line; the last one repeats. Every attempt is
+      # logged as "curl NAME ADDRESS", taken from --resolve, to the command log.
+      servicePublicationDeployTestCurl = pkgs.writeShellApplication {
+        name = "curl";
+        runtimeInputs = [ pkgs.coreutils ];
+        text = ''
+          : "''${SERVICE_PUBLICATION_TEST_COMMAND_LOG:?test command log is required}"
+          : "''${SERVICE_PUBLICATION_TEST_CURL_DIR:?test curl script directory is required}"
+          resolve=
+          while (($# > 0)); do
+            case $1 in
+              --resolve)
+                resolve=$2
+                shift 2
+                ;;
+              *) shift ;;
+            esac
+          done
+          name=''${resolve%%:*}
+          address=''${resolve##*:}
+          printf 'curl %s %s\n' "$name" "$address" >> "$SERVICE_PUBLICATION_TEST_COMMAND_LOG"
+          script="$SERVICE_PUBLICATION_TEST_CURL_DIR/$name"
+          if [[ ! -s $script ]]; then
+            echo "fake curl: no scripted status for $name" >&2
+            exit 0
+          fi
+          mapfile -t statuses < "$script"
+          if ((''${#statuses[@]} > 1)); then
+            printf '%s\n' "''${statuses[@]:1}" > "$script"
+          fi
+          exit "''${statuses[0]}"
+        '';
+      };
+      servicePublicationDeployTlsTestTool =
+        pkgs.callPackage "${rootPath}/pkgs/service-publication-deploy"
+          {
+            colmena = servicePublicationDeployTestCommand "colmena";
+            curl = servicePublicationDeployTestCurl;
+            privilegeCommand = lib.getExe servicePublicationDeployTestPrivilege;
+            servicePublicationSmoke = servicePublicationDeployTestCommand "service-publication-smoke";
+            servicePublicationTofu = servicePublicationDeployTestCommand "service-publication-tofu";
+            servicePublicationValidate = servicePublicationDeployTestCommand "service-publication-validate";
+            sshCommand = lib.getExe servicePublicationDeployTestSsh;
+            stateDir = ".service-publication-test-state";
+          };
       servicePublicationPlanOnlyTestTool =
         pkgs.callPackage "${rootPath}/pkgs/service-publication-deploy"
           {
@@ -745,6 +792,114 @@ args@{
               echo "plan-only read or mutated revision state" >&2
               exit 1
             fi
+
+            touch "$out"
+          '';
+
+      checks.service-publication-tls-readiness =
+        pkgs.runCommand "service-publication-tls-readiness-check"
+          {
+            deploy = servicePublicationDeployTlsTestTool;
+            nativeBuildInputs = [ pkgs.gitMinimal ];
+          }
+          ''
+            set -euo pipefail
+            mkdir -p source/infra/service-publication
+            cd source
+            git init --quiet
+            git config user.email test@example.invalid
+            git config user.name "Service Publication Test"
+            printf '%s\n' \
+              '{"applications":{},"routes":{},"cloudflare":{"tunnel":{"ingressHost":{}}},"internalProbes":[{"hostname":"ready.example.invalid","proxyAddress":"192.0.2.10"},{"hostname":"broken.example.invalid","proxyAddress":"192.0.2.11"},{"hostname":"late.example.invalid","proxyAddress":"192.0.2.12"}]}' \
+              > infra/service-publication/registry.json
+            git add infra/service-publication/registry.json
+            git commit --quiet -m fixture
+
+            state_dir="$PWD/.service-publication-test-state"
+            revision_file="$state_dir/last-successful-revision"
+            command_log="$PWD/commands.log"
+            curl_dir="$PWD/curl"
+            export SERVICE_PUBLICATION_TEST_COMMAND_LOG="$command_log"
+            export SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG="$PWD/privilege.log"
+            export SERVICE_PUBLICATION_TEST_SMOKE_COUNT="$PWD/smoke-count"
+            export SERVICE_PUBLICATION_TEST_SSH_LOG="$PWD/ssh.log"
+            export SERVICE_PUBLICATION_TEST_REMOTE_ROOT="$PWD/remote"
+            export SERVICE_PUBLICATION_TEST_CURL_DIR="$curl_dir"
+            export SERVICE_PUBLICATION_BOOTSTRAP=1
+
+            # ready answers, broken fails for a reason other than TLS (curl 7,
+            # connection refused) and late serves an unverifiable certificate
+            # (curl 60) until LATE is replaced.
+            reset() {
+              rm -rf "$curl_dir" "$state_dir"
+              rm -f "$command_log" "$SERVICE_PUBLICATION_TEST_SMOKE_COUNT"
+              mkdir "$curl_dir"
+              echo 0 > "$curl_dir/ready.example.invalid"
+              echo 7 > "$curl_dir/broken.example.invalid"
+              printf '%s\n' "$@" > "$curl_dir/late.example.invalid"
+            }
+
+            attempts() { grep -c "^curl $1 " "$command_log" || true; }
+
+            # A certificate that never verifies must, with no wait allowed, stop
+            # the deploy naming the pending target, before Cloudflare is applied
+            # or a successful revision recorded.
+            reset 60
+            if SERVICE_PUBLICATION_TLS_READY_TIMEOUT=0 "$deploy/bin/service-publication-deploy" apply 2> timeout.log; then
+              echo "apply succeeded although a certificate never verified" >&2
+              exit 1
+            fi
+            grep -Fq 'late.example.invalid at 192.0.2.12' timeout.log
+            for name in ready broken; do
+              if grep -Fq "$name.example.invalid at" timeout.log; then
+                echo "the TLS failure report blamed $name, which never failed TLS" >&2
+                cat timeout.log >&2
+                exit 1
+              fi
+            done
+            for name in ready broken late; do
+              if [[ $(attempts "$name.example.invalid") != 1 ]]; then
+                echo "timeout 0 did not make exactly one attempt for $name" >&2
+                cat "$command_log" >&2
+                exit 1
+              fi
+            done
+            if grep -Eq '^(service-publication-tofu apply|service-publication-smoke )' "$command_log"; then
+              echo "the deploy probed or applied Cloudflare past a certificate that never verified" >&2
+              cat "$command_log" >&2
+              exit 1
+            fi
+            if [[ -e $revision_file ]]; then
+              echo "a deploy stopped on TLS readiness recorded a successful revision" >&2
+              exit 1
+            fi
+
+            # A certificate that verifies on its second attempt gates progress
+            # until then. The ready target and the non-TLS failure (left to the
+            # smoke probes) get one attempt per phase; only the TLS failure is
+            # retried. The generous timeout is never reached: the retry comes
+            # after one normal retry interval and succeeds.
+            reset 60 0
+            SERVICE_PUBLICATION_TLS_READY_TIMEOUT=30 "$deploy/bin/service-publication-deploy" apply
+            # Two phases (before publication and final): one attempt each, plus
+            # the single retry for late.
+            for expected in ready:2 broken:2 late:3; do
+              name=''${expected%%:*}
+              if [[ $(attempts "$name.example.invalid") != "''${expected#*:}" ]]; then
+                echo "unexpected number of TLS attempts for $name" >&2
+                cat "$command_log" >&2
+                exit 1
+              fi
+            done
+            recovered=$(grep -n '^curl late.example.invalid ' "$command_log" | sed -n 2p | cut -d: -f1)
+            first_smoke=$(grep -n '^service-publication-smoke ' "$command_log" | head -n1 | cut -d: -f1)
+            first_apply=$(grep -n '^service-publication-tofu apply' "$command_log" | head -n1 | cut -d: -f1)
+            if ((recovered > first_smoke || recovered > first_apply)); then
+              echo "the deploy moved on before the certificate verified" >&2
+              cat "$command_log" >&2
+              exit 1
+            fi
+            [[ $(<"$revision_file") == "$(git rev-parse HEAD)" ]]
 
             touch "$out"
           '';
@@ -1289,6 +1444,7 @@ args@{
             "service-publication-plan-only"
             "service-publication-applied-revision"
             "service-publication-deploy-revision-state"
+            "service-publication-tls-readiness"
             "service-publication-move-guard"
             "service-publication-operator-credentials"
             "service-publication-tofu-credentials"

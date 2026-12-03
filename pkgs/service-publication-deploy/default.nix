@@ -2,6 +2,7 @@
   bash,
   colmena,
   coreutils,
+  curl,
   gitMinimal,
   jq,
   privilegeCommand ? "/run/wrappers/bin/sudo",
@@ -19,6 +20,7 @@ writeShellApplication {
     bash
     colmena
     coreutils
+    curl
     gitMinimal
     jq
     openssh
@@ -253,36 +255,115 @@ writeShellApplication {
       mapfile -t tls_targets <<<"$tls_targets_tsv"
     fi
 
+    # Wall-clock milliseconds. EPOCHREALTIME's separator follows the locale,
+    # so keep only its digits (always six fractional ones).
+    now_ms() {
+      local now=$EPOCHREALTIME
+      now=''${now//[!0-9]/}
+      echo $((10#$now / 1000))
+    }
+
+    ms_as_seconds() { printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)); }
+
+    # One TLS attempt against a name pinned to an address. Only the
+    # certificate verdict matters, so any HTTP status counts as ready. Prints
+    # curl's exit status; 35 (handshake) and 60 (verification) mean the
+    # certificate is not usable yet. Any other failure is left to the smoke
+    # probes, which name the offending route far more precisely than a wait
+    # here could.
+    tls_attempt() {
+      local name=$1 address=$2 max_time=$3 status=0
+      curl --silent --head --output /dev/null --max-time "$max_time" \
+        --resolve "$name:443:$address" "https://$name/" >/dev/null 2>&1 || status=$?
+      echo "$status"
+    }
+
+    tls_pending_reason() {
+      case $1 in
+      35) echo "TLS handshake failed, curl 35" ;;
+      60) echo "certificate did not verify, curl 60" ;;
+      esac
+    }
+
+    # SERVICE_PUBLICATION_TLS_READY_TIMEOUT bounds the whole wait in real
+    # elapsed seconds, probe time included, measured from the start of the
+    # first sweep. That sweep always makes exactly one attempt per
+    # name/address pair, even if it alone outlasts the timeout, so 0 means a
+    # single readiness sweep with no waiting. After it only the pairs still
+    # failing TLS are retried, and no sleep or attempt runs past the deadline:
+    # each is cut to the time left, and none starts with under a second left.
     wait_for_certificates() {
       local timeout=''${SERVICE_PUBLICATION_TLS_READY_TIMEOUT:-180}
-      local waited=0 announced=0
-      local target name address status pending
-      while :; do
-        pending=()
-        for target in "''${tls_targets[@]}"; do
+      if [[ ! $timeout =~ ^[0-9]+$ ]]; then
+        echo "SERVICE_PUBLICATION_TLS_READY_TIMEOUT must be a whole number of seconds, got '$timeout'" >&2
+        return 1
+      fi
+      timeout=$((10#$timeout))
+      local attempt_ms=5000 sleep_ms=5000 min_slot_ms=1000
+      local start deadline remaining slot target name address status i
+      local -A pending_status=()
+      local pending=() still=() described=()
+      start=$(now_ms)
+      deadline=$((start + timeout * 1000))
+
+      for target in "''${tls_targets[@]}"; do
+        IFS=$'\t' read -r name address <<<"$target"
+        status=$(tls_attempt "$name" "$address" "$(ms_as_seconds "$attempt_ms")")
+        case $status in
+        35 | 60)
+          pending+=("$target")
+          pending_status[$target]=$status
+          ;;
+        esac
+      done
+
+      describe_pending() {
+        described=()
+        for target in "''${pending[@]}"; do
           IFS=$'\t' read -r name address <<<"$target"
-          status=0
-          # Only the certificate verdict matters, so any HTTP status counts as
-          # ready. A non-TLS failure is left to the probes, which name the
-          # offending route far more precisely than a wait here could.
-          curl --silent --head --output /dev/null --max-time 5 \
-            --resolve "$name:443:$address" "https://$name/" >/dev/null 2>&1 || status=$?
-          case "$status" in
-          35 | 60) pending+=("$name") ;;
+          described+=("$name at $address ($(tls_pending_reason "''${pending_status[$target]}"))")
+        done
+      }
+
+      if ((''${#pending[@]} > 0 && timeout > 0)); then
+        describe_pending
+        echo "waiting up to ''${timeout}s for the certificate covering: ''${described[*]}" >&2
+      fi
+
+      while ((''${#pending[@]} > 0)); do
+        remaining=$((deadline - $(now_ms)))
+        ((remaining >= min_slot_ms)) || break
+        # Never sleep away the last attempt slot.
+        slot=$((remaining - min_slot_ms))
+        slot=$((slot < sleep_ms ? slot : sleep_ms))
+        sleep "$(ms_as_seconds "$slot")"
+
+        still=()
+        for ((i = 0; i < ''${#pending[@]}; i++)); do
+          target=''${pending[i]}
+          remaining=$((deadline - $(now_ms)))
+          if ((remaining < min_slot_ms)); then
+            # Out of time: this pair and the rest keep their last verdict.
+            still+=("''${pending[@]:i}")
+            break
+          fi
+          slot=$((remaining < attempt_ms ? remaining : attempt_ms))
+          IFS=$'\t' read -r name address <<<"$target"
+          status=$(tls_attempt "$name" "$address" "$(ms_as_seconds "$slot")")
+          case $status in
+          35 | 60)
+            still+=("$target")
+            pending_status[$target]=$status
+            ;;
           esac
         done
-        ((''${#pending[@]} > 0)) || return 0
-        if ((waited >= timeout)); then
-          echo "certificate still does not verify for ''${pending[*]} after ''${timeout}s" >&2
-          return 1
-        fi
-        if ((announced == 0)); then
-          echo "waiting for the certificate covering ''${pending[*]}" >&2
-          announced=1
-        fi
-        sleep 5
-        waited=$((waited + 5))
+        pending=("''${still[@]}")
       done
+
+      ((''${#pending[@]} > 0)) || return 0
+      describe_pending
+      echo "certificate still does not verify after $(ms_as_seconds $(($(now_ms) - start)))s (timeout ''${timeout}s) for: ''${described[*]}" >&2
+      return 1
     }
 
     run_local_smoke() {
