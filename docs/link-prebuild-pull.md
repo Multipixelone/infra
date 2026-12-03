@@ -146,8 +146,8 @@ URL. Naming does not grant public exposure: retain the private LAN listener,
 port 5050, and existing access boundaries.
 
 - URL: **`https://nix-cache.nyc.finnrut.is:5050`**.
-- nginx binds only **`192.168.6.6:5050`**; nix-serve stays on
-  **`127.0.0.1:5051`**, with no broad firewall opening.
+- nginx binds only **`192.168.6.6:5050`**; Harmonia's systemd socket listens
+  only on **`127.0.0.1:5051`**, with no broad firewall opening.
 - Enabled configurations give Link and the three clients a `networking.hosts`
   mapping to Link's LAN IP. The module adds no global flake `nixConfig` cache URL,
   public A record, publication registry entry, or Tunnel route.
@@ -173,30 +173,29 @@ port 5050, and existing access boundaries.
 The firewall's loopback exception is restricted to `lo`, not a remotely allowed
 loopback source range. Only GET/HEAD requests matching the configured
 `nix-cache-info`, narinfo, and NAR protocol-path allowlist are proxied, without
-response buffering. Writes, query strings, build logs, and unrelated paths are
-denied. Live routes, NAT sources, TLS, protocol compatibility, and negative ACL
-behavior still need evidence; never widen the allowlist to make a probe pass.
+response buffering. Harmonia's NAR URLs require exactly `?hash=<store hash>`;
+legacy NAR URLs with both hashes in the path remain valid without a query.
+Other queries, writes, build logs, and unrelated paths are denied. Live routes,
+NAT sources, TLS, protocol compatibility, and negative ACL behavior still need
+evidence; never widen the allowlist to make a probe pass.
 
-One **new signing secret** is required: encrypted `nix-cache/link.age` in the
-existing private input. Its agenix name is `link-nix-cache-signing-key`, with
-runtime path `/run/agenix/link-nix-cache-signing-key`, owner/group `root:root`,
-mode `0400`. Keep `secretKeyFile` a runtime string, never a Nix path import or
-`readFile`. The integration relies on upstream `LoadCredential` and an untrusted
-DynamicUser using daemon `allowed-users`, not `trusted-users`; the validator must
-confirm the locked nixpkgs module's effective unit. The new module adds a startup
-public-key comparison, read-only hardening, and resource bounds. Missing/invalid
-signing material must block this endpoint, not existing nginx sites globally.
+Harmonia reuses the existing signing secret: encrypted `nix-cache/link.age` in
+the private input. Its agenix name is `link-nix-cache-signing-key`, with runtime
+path `/run/agenix/link-nix-cache-signing-key`, owner/group `root:root`, mode
+`0400`. Pass the runtime path to `services.harmonia.cache.signKeyPaths`, never a
+Nix path import or `readFile`. The NixOS module loads it as systemd credential
+`sign-key-0`. Harmonia runs as a DynamicUser and reads the store database directly;
+it does not need access to `nix-daemon`. Link checks that the credential matches
+the configured public key at startup. Missing or invalid signing material must
+block this endpoint, not existing nginx sites globally.
 
 No signing key is passed through CI secrets/environment; the cache service gets
 **no Git/CI credentials**. This separation does not remove the native runner's
 existing trusted-Nix authority over Link. On-demand narinfo signing must cover
 dependencies, including paths obtained from public caches; signing only a system
-toplevel is insufficient. The real public key is provisioned later, not invented
-here. Renaming the endpoint does not relabel an existing signing identity. The
-owner must reconcile its label in the private secrets workflow and supply the
-exact matching public key before enablement; neither label correction nor
-public-key extraction is established by this rename. Keep `nix-cache/link.age`,
-its runtime secret path, and the `linkCache` option names unchanged.
+toplevel is insufficient. The backend migration does not change the key or its
+label. Keep `nix-cache/link.age`, its runtime path, and the `linkCache` option
+names unchanged.
 
 ## Preparation, promotion, and retained state
 

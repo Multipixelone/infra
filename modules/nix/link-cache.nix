@@ -25,6 +25,23 @@ let
   validKey =
     cfg.publicKey != null && builtins.match "[A-Za-z0-9._-]+:[A-Za-z0-9+/]{43}=" cfg.publicKey != null;
   chain = "nixos-link-cache";
+  backend = "127.0.0.1:5051";
+  # Nix base32 alphabet (no e, o, t, u).
+  b32 = "[0-9a-df-np-sv-z]";
+  noQuery = ''
+    if ($args != "") { return 404; }
+  '';
+  cacheLocation = extra: {
+    proxyPass = "http://${backend}";
+    extraConfig = ''
+      ${lib.concatMapStrings (ip: "allow ${ip}/32;\n") sources}
+      deny all;
+      limit_except GET HEAD { deny all; }
+      ${extra}
+      proxy_buffering off;
+      proxy_max_temp_file_size 0;
+    '';
+  };
   prerequisites = [
     {
       assertion =
@@ -112,10 +129,17 @@ in
           assertions = prerequisites ++ [
             {
               assertion =
-                config.services.nix-serve.bindAddress == "127.0.0.1"
-                && config.services.nix-serve.port == 5051
-                && !config.services.nix-serve.openFirewall;
-              message = "Link cache backend must stay on loopback:5051 without firewall openings.";
+                config.services.harmonia.cache.settings.bind == backend
+                && config.services.harmonia.cache.signKeyPaths == [ secretPath ]
+                && config.services.harmonia.cache.signKeyPath == null;
+              message = "Link cache backend must stay on loopback:5051 with only the agenix signing key.";
+            }
+            {
+              assertion =
+                !config.services.nix-serve.enable
+                && !config.services.harmonia.gc.enable
+                && !config.services.harmonia.daemon.enable;
+              message = "Link cache runs only the Harmonia cache: no nix-serve, harmonia-gc or harmonia-daemon.";
             }
             {
               assertion = config.networking.firewall.enable && !config.networking.nftables.enable;
@@ -136,44 +160,34 @@ in
               path = secretPath;
             };
           };
-          services.nix-serve = {
+          services.harmonia.cache = {
             enable = true;
-            bindAddress = "127.0.0.1";
-            port = 5051;
-            openFirewall = false;
-            # Runtime string, not a Nix path: systemd loads this as a credential.
-            secretKeyFile = secretPath;
+            # Runtime string, not a Nix path: systemd loads it as credential sign-key-0.
+            signKeyPaths = [ secretPath ];
+            settings = {
+              bind = backend;
+              # Same Priority the nix-serve backend advertised.
+              priority = 30;
+              # On-the-fly zstd would compete with the 1G memory bound.
+              enable_compression = false;
+            };
           };
-          systemd.services.nix-serve = {
+          systemd.services.harmonia = {
+            # Socket activation alone would hide a bad key until the first request.
+            wantedBy = [ "multi-user.target" ];
             preStart = lib.optionalString validKey ''
-              actual="$(${config.nix.package}/bin/nix --extra-experimental-features nix-command key convert-secret-to-public < "$CREDENTIALS_DIRECTORY/NIX_SECRET_KEY_FILE")"
+              actual="$(${config.nix.package}/bin/nix --extra-experimental-features nix-command key convert-secret-to-public < "$CREDENTIALS_DIRECTORY/sign-key-0")"
               if [ "$actual" != ${lib.escapeShellArg cfg.publicKey} ]; then
                 echo "Link cache signing credential does not match configured public key" >&2
                 exit 1
               fi
             '';
+            # Resource bounds only; hardening comes from the NixOS Harmonia module.
             serviceConfig = {
-              NoNewPrivileges = true;
-              CapabilityBoundingSet = "";
-              AmbientCapabilities = "";
-              ProtectSystem = "strict";
-              ProtectHome = true;
-              PrivateTmp = true;
-              PrivateDevices = true;
-              ProtectKernelTunables = true;
-              ProtectKernelModules = true;
-              ProtectControlGroups = true;
-              RestrictSUIDSGID = true;
-              RestrictAddressFamilies = [
-                "AF_UNIX"
-                "AF_INET"
-                "AF_INET6"
-              ];
               MemoryMax = "1G";
               TasksMax = 128;
               CPUWeight = 20;
               IOWeight = 20;
-              UMask = "0077";
             };
           };
           security.acme.certs.${fqdn} = {
@@ -205,19 +219,17 @@ in
                 access_log off;
                 if ($http_host !~ "^${fqdnRegex}(?::5050)?$") { return 444; }
               '';
-              # These are the routes emitted by pinned nix-serve a7e046d. No logs,
-              # writes, query strings or arbitrary store requests are exposed.
-              locations."~ ^/(nix-cache-info|[0-9a-z]+\\.narinfo|nar/[0-9a-z]+(-[0-9a-z]+)?\\.nar)$" = {
-                proxyPass = "http://127.0.0.1:5051";
-                extraConfig = ''
-                  ${lib.concatMapStrings (ip: "allow ${ip}/32;\n") sources}
-                  deny all;
-                  limit_except GET HEAD { deny all; }
-                  if ($args != "") { return 404; }
-                  proxy_buffering off;
-                  proxy_max_temp_file_size 0;
-                '';
-              };
+              # Only the substitution routes of Harmonia 3.3.0; /serve, /log,
+              # /metrics, /version, /health and .ls listings fall through to 404.
+              # nginx emits location keys raw, so `{n}` regexes must be quoted.
+              locations."= /nix-cache-info" = cacheLocation noQuery;
+              locations."~ \"^/${b32}{32}\\.narinfo$\"" = cacheLocation noQuery;
+              # Harmonia narinfo URL: store hash travels in a strict query.
+              locations."~ \"^/nar/${b32}{52}\\.nar$\"" = cacheLocation ''
+                if ($args !~ "^hash=${b32}{32}$") { return 404; }
+              '';
+              # nix-serve-era URL still referenced by client-cached narinfos.
+              locations."~ \"^/nar/${b32}{32}-${b32}{52}\\.nar$\"" = cacheLocation noQuery;
               locations."/".return = "404";
             };
           };
