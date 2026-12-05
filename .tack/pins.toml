@@ -410,7 +410,7 @@ url = "github:Multipixelone/zjstatus/feature/inbox-attention-widget"
 group = "zellij-plugins"
 
 [inputs.zjstatus-hints]
-url = "github:b0o/zjstatus-hints"
+url = "github:Multipixelone/zjstatus-hints/nix-build"
 group = "zellij-plugins"
 follows = { "rust-overlay" = "monocle/rust-overlay" }
 

@@ -87,7 +87,7 @@
     "wrappers": "git+https://github.com/BirdeeHub/nix-wrapper-modules.git",
     "yt-dlp-YTNSigDeno": "github:bashonly/yt-dlp-YTNSigDeno",
     "zjstatus": "github:Multipixelone/zjstatus/feature/inbox-attention-widget",
-    "zjstatus-hints": "github:b0o/zjstatus-hints",
+    "zjstatus-hints": "github:Multipixelone/zjstatus-hints/nix-build",
     "zsm": "github:Multipixelone/zsm/nix-build"
   },
   "agenix": {
@@ -547,9 +547,9 @@
     "type": "github",
     "owner": "Multipixelone",
     "repo": "monocle",
-    "rev": "c7d2016c64917b6038aa95092a3713a7f81bcdbc",
-    "narHash": "sha256-7Oo0AoMdsFoP5Fi1yXkoaN7pVhwS8GcX949foGXNFZQ=",
-    "lastModified": 1775776622,
+    "rev": "7128f6535082d92f3e487155619122dcf2cb62a1",
+    "narHash": "sha256-AXSj9JWoO3i5xurqOBhHqXPtTYtEf5KuW3erjHO3OxY=",
+    "lastModified": 1796491697,
     "public": true
   },
   "musnix": {
@@ -757,9 +757,9 @@
     "type": "github",
     "owner": "Multipixelone",
     "repo": "room",
-    "rev": "67aeec5b40a110cb202755c5324e8ab9ab39375a",
-    "narHash": "sha256-pojsssDSMycAGawdmlAe6YeN3QkiJXEA0NXQRMdD2vU=",
-    "lastModified": 1775010283,
+    "rev": "92d883a8d4c4bb157e4b7026178705973c17ccb2",
+    "narHash": "sha256-NBB6S1AghJzSghWPTQpcE1H98dbyNL0F5q/kcibtBJU=",
+    "lastModified": 1796491697,
     "public": true
   },
   "roomieorder": {
@@ -917,20 +917,20 @@
   },
   "zjstatus-hints": {
     "type": "github",
-    "owner": "b0o",
+    "owner": "Multipixelone",
     "repo": "zjstatus-hints",
-    "rev": "cc4ae1c1c29c39514449df9d5ad869bd466ab1f4",
-    "narHash": "sha256-Sj2pWID8812c4YPFmyX4qeKqOK53FN/Aaz9Zdvm3Ubw=",
-    "lastModified": 1778159851,
+    "rev": "9a6ae3acccdbc46b9a82cdbe4aae01a87b67d54f",
+    "narHash": "sha256-TOvAbdgvaka/rx4ZllZaB0HzuxgStUEQjTsE0LU29MU=",
+    "lastModified": 1796491774,
     "public": true
   },
   "zsm": {
     "type": "github",
     "owner": "Multipixelone",
     "repo": "zsm",
-    "rev": "ba5fe336fc6bb0e9d3e3e30a92fba33eb626ce4c",
-    "narHash": "sha256-1txBLmN934N8WOZNU+vZSic+/aote97GJakIf4ur9/c=",
-    "lastModified": 1775056237,
+    "rev": "b5795cd0aa898b206589cd5ad8814297f76bf3b3",
+    "narHash": "sha256-G38dPXRwZBndkAHnmIfIcXg1ZI7QSIvBAD/eKlb6blo=",
+    "lastModified": 1796491697,
     "public": true
   }
 }

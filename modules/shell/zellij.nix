@@ -6,7 +6,7 @@
       group = "zellij-plugins";
     };
     zjstatus-hints = {
-      url = "github:b0o/zjstatus-hints";
+      url = "github:Multipixelone/zjstatus-hints/nix-build";
       follows.rust-overlay = "monocle/rust-overlay";
       group = "zellij-plugins";
     };
