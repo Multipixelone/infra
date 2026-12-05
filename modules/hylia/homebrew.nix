@@ -68,7 +68,6 @@ in
 
         # Dev tooling
         "visual-studio-code"
-        "cursor"
         "docker-desktop"
         "claude"
         # Google Antigravity — agentic IDE + its terminal agent
