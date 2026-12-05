@@ -4,7 +4,6 @@
     let
       screenshot-pkgs = [
         pkgs.grimblast
-        pkgs.tesseract
         pkgs.wl-clipboard
         pkgs.libnotify
       ];
@@ -20,7 +19,7 @@
       };
       packages.screenshot-area-ocr = pkgs.writeShellApplication {
         name = "screenshot-area-ocr";
-        runtimeInputs = screenshot-pkgs;
+        runtimeInputs = screenshot-pkgs ++ [ (pkgs.tesseract.override { enableLanguages = [ "eng" ]; }) ];
         text = ''
           hyprctl keyword animation "fadeOut,0,0,default"
           TEXT=$(grimblast save area - | tesseract -l eng - -)
