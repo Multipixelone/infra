@@ -131,35 +131,6 @@ let
         "d ${stateDir} 0700 tunnel users - -"
       ];
 
-      # Keep existing credentials private while migrating the old service's
-      # tree. Only the state root's required mode is normalized; descendants
-      # retain their existing modes. Stop the former system unit before removing
-      # its account, so this completes before the user unit can use the tree.
-      system.activationScripts.caldera-headless-state = {
-        deps = [ "users" ];
-        text = ''
-          stateDir=${stateDir}
-          ${pkgs.systemd}/bin/systemctl stop caldera-headless.service || true
-          if [ -e "$stateDir" ] && [ ! -d "$stateDir" ]; then
-            echo "caldera-headless state path is not a directory: $stateDir" >&2
-            exit 1
-          fi
-          if [ ! -e "$stateDir" ]; then
-            ${pkgs.coreutils}/bin/install -d -m 0700 -o tunnel -g users "$stateDir"
-          fi
-          ${pkgs.coreutils}/bin/chown tunnel:users "$stateDir"
-          ${pkgs.coreutils}/bin/chmod 0700 "$stateDir"
-          ${pkgs.findutils}/bin/find "$stateDir" -xdev -mindepth 1 -exec ${pkgs.coreutils}/bin/chown -h tunnel:users {} +
-          if ${pkgs.coreutils}/bin/id -u caldera-headless >/dev/null 2>&1; then
-            ${pkgs.shadow}/bin/userdel caldera-headless
-          fi
-          ${pkgs.shadow}/bin/groupdel caldera-headless || groupdelStatus=$?
-          if [ "''${groupdelStatus:-0}" -ne 0 ] && [ "$groupdelStatus" -ne 6 ]; then
-            exit "$groupdelStatus"
-          fi
-        '';
-      };
-
       environment.systemPackages = [
         control
         login

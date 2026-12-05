@@ -65,13 +65,11 @@ sink and `marin-speaker-unmute.service` before failing with a diagnostic.
 ## Backup, acceptance, and contention
 
 Back up `/var/lib/caldera-headless` as private credential-bearing state. Do not
-copy, merge, or delete `/var/lib/plexamp-headless` during this migration.
-On activation, the existing Caldera tree is ownership-migrated to `tunnel:users`;
-its existing descendant modes are preserved, while only the state root is set to
-`0700`; the now-unused `caldera-headless` account and group are then removed.
-Review the state ownership after the first switch if it contains mounts or files
-intentionally owned by another account. Credentials remain mutable state and
-must not be placed in Nix, the Nix store, or unit environments.
+copy, merge, or delete `/var/lib/plexamp-headless` when changing players.
+Systemd tmpfiles manages the state directory itself as `tunnel:users` with mode
+`0700`. The one-time migration from the old system service is complete on Marin
+and Link; activation no longer changes ownership recursively. Credentials remain
+mutable state and must not be placed in Nix, the Nix store, or unit environments.
 
 After a deployment and bootstrap, use low volume and verify all of the
 following live:
