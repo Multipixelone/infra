@@ -3,11 +3,13 @@
     hyprland = {
       url = "github:hyprwm/hyprland";
       group = "hyprland-stack";
+      exclude_follow = [ "*" ];
     };
     hyprland-plugins = {
       url = "github:hyprwm/hyprland-plugins";
       follows.hyprland = "hyprland";
       group = "hyprland-stack";
+      exclude_follow = [ "*" ];
     };
     hyprlock = {
       url = "github:hyprwm/hyprlock";
@@ -19,6 +21,7 @@
         systems = "hyprland/systems";
       };
       group = "hyprland-stack";
+      exclude_follow = [ "*" ];
     };
     hyprpaper = {
       url = "github:hyprwm/hyprpaper";
@@ -30,6 +33,7 @@
         systems = "hyprland/systems";
       };
       group = "hyprland-stack";
+      exclude_follow = [ "*" ];
     };
     hypridle = {
       url = "github:hyprwm/hypridle";
@@ -40,6 +44,7 @@
         systems = "hyprland/systems";
       };
       group = "hyprland-stack";
+      exclude_follow = [ "*" ];
     };
   };
 }

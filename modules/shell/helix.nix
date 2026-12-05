@@ -15,6 +15,7 @@
     helix = {
       url = "github:spion/helix/textDocument/inlineCompletion";
       group = "editor-tooling";
+      exclude_follow = [ "*" ];
     };
     catppuccin-helix = {
       url = "github:catppuccin/helix";

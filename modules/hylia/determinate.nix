@@ -35,5 +35,6 @@
   tack.inputs.determinate = {
     url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
     group = "macos-platform";
+    exclude_follow = [ "*" ];
   };
 }

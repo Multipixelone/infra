@@ -334,8 +334,9 @@ There is no root `flake.lock` or native root input graph to update. For the
 locked nixpkgs source, for example, use `(import ./.tack).nixpkgs.outPath` in a
 repository-root Nix expression. `builtins.getFlake` still exposes host outputs,
 not the Tack pins as native flake inputs. Modules receive the resolved `inputs`
-from `outputs.nix`. Upstream flakes can still have their own locks; keep any
-follows explicit in the owning pin declaration. For a `type = "fetch"` pin,
+from `outputs.nix`. Upstream flakes can still have their own locks. The
+renderer owns exact-name global follows; declare other follows or
+`exclude_follow` opt-outs in the owning pin. For a `type = "fetch"` pin,
 use `inputs.<name>` as a source path. If the package also needs the revision,
 use `pinMetadata.<name>.rev` as [Lichii](../../../modules/gaming/lichii.nix) does.
 
@@ -571,7 +572,7 @@ ls $(nix build nixpkgs#<pkg> --print-out-paths --no-link)/bin/
 2. **Use `lib.mkForce`** sparingly (only when truly necessary)
 3. **Prefer `lib.mkIf`** over inline conditionals for clarity
 4. **Use SRI hashes** (`sha256-...`) not old hex format
-5. **Pin root dependencies with Tack**; keep follows explicit in the owning module
+5. **Pin root dependencies with Tack**; declare follows exceptions in the owning module
 6. **Use overlays** for package modifications, not inline overrides
 7. **Separate concerns**: system config in `modules/`, user config in `home/`
 8. **Keep build links out of the checkout** — use `--no-link`, or an explicit `-o /tmp/opencode/<name>` when a link is needed

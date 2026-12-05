@@ -70,7 +70,7 @@ If a file uses explicit `config`, put the declaration at `config.tack.inputs`, l
 
 The [pin collector](lib/inline-pins.nix) reads just the declarations so the manifest can be rendered without a dependency lock. Give each pin one owner and keep its name and fields independent of runtime module arguments such as `inputs`, `lib`, and `config`. The rest of the module can use those arguments as usual.
 
-The [declaration schema](lib/render-pins.nix) requires `url` and accepts `type`, `dir`, `submodules`, `group`, and `follows`. [Foot](modules/shell/terminal/foot.nix) uses `type = "fetch"` for theme files rather than flake outputs. Keep follows explicit: in the example, the upstream `wrappers` flake uses infra's `nixpkgs`. A group selects pins to update together; it does not redirect upstream inputs.
+The [declaration schema](lib/render-pins.nix) requires `url` and accepts `type`, `dir`, `submodules`, `group`, `follows`, `exclude_follow`, and `patches`. [Foot](modules/shell/terminal/foot.nix) uses `type = "fetch"` for theme files rather than flake outputs. The renderer adds exact-name global follows for `nixpkgs`, `flake-parts`, `flake-utils`, `flake-compat`, and `systems`. Use pin-local `follows` for other edges, and `exclude_follow` for pins whose upstream cache or rebuild cost depends on their own graph. A group selects pins to update together; it does not redirect upstream inputs.
 
 **Update from the repository root** with `just update-pins [NAME_OR_GROUP ...]`. The writer needs Nix, Git, Bash, and jq; a full update also needs access to the private inputs. No separate Tack installation is needed.
 

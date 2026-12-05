@@ -1,26 +1,32 @@
 { inputs, ... }:
 {
+  # These uncached plugins keep their locked nixpkgs so root bumps do not rebuild their Rust toolchains.
   tack.inputs = {
     zjstatus = {
       url = "github:Multipixelone/zjstatus/feature/inbox-attention-widget";
       group = "zellij-plugins";
+      exclude_follow = [ "nixpkgs" ];
     };
     zjstatus-hints = {
       url = "github:Multipixelone/zjstatus-hints/nix-build";
       follows.rust-overlay = "monocle/rust-overlay";
       group = "zellij-plugins";
+      exclude_follow = [ "nixpkgs" ];
     };
     monocle = {
       url = "github:Multipixelone/monocle/nix-build";
       group = "zellij-plugins";
+      exclude_follow = [ "nixpkgs" ];
     };
     zsm = {
       url = "github:Multipixelone/zsm/nix-build";
       group = "zellij-plugins";
+      exclude_follow = [ "nixpkgs" ];
     };
     room = {
       url = "github:Multipixelone/room/reduce-binary-size";
       group = "zellij-plugins";
+      exclude_follow = [ "nixpkgs" ];
     };
   };
   flake.modules.homeManager.base =

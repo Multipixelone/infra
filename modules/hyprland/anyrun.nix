@@ -4,6 +4,7 @@
     anyrun = {
       url = "github:anyrun-org/anyrun";
       group = "anyrun-plugins";
+      exclude_follow = [ "*" ];
     };
 
     # The fork tracks the current plugin ABI. Its upstream flake leaves nixpkgs implicit.

@@ -3,6 +3,13 @@
 [tack]
 recomposable = true
 
+[all_follow]
+"flake-compat" = "flake-compat"
+"flake-parts" = "flake-parts"
+"flake-utils" = "flake-utils"
+"nixpkgs" = "nixpkgs"
+"systems" = "systems"
+
 [inputs.agenix]
 url = "github:ryantm/agenix"
 group = "system-security"
@@ -11,6 +18,7 @@ follows = { "nixpkgs" = "nixpkgs" }
 [inputs.anyrun]
 url = "github:anyrun-org/anyrun"
 group = "anyrun-plugins"
+exclude_follow = ["*"]
 
 [inputs.anyrun-nixos-options]
 url = "github:catboylei/anyrun-nixos-options"
@@ -85,6 +93,7 @@ follows = { "nixpkgs" = "nixpkgs" }
 [inputs.determinate]
 url = "https://flakehub.com/f/DeterminateSystems/determinate/3"
 group = "macos-platform"
+exclude_follow = ["*"]
 
 [inputs.direnv-instant]
 url = "github:Mic92/direnv-instant"
@@ -142,6 +151,7 @@ group = "repo-tooling"
 [inputs.helix]
 url = "github:spion/helix/textDocument/inlineCompletion"
 group = "editor-tooling"
+exclude_follow = ["*"]
 
 [inputs.home-manager]
 url = "github:nix-community/home-manager/master"
@@ -152,25 +162,30 @@ follows = { "nixpkgs" = "nixpkgs" }
 url = "github:hyprwm/hypridle"
 group = "hyprland-stack"
 follows = { "hyprlang" = "hyprland/hyprlang", "hyprutils" = "hyprland/hyprutils", "nixpkgs" = "hyprland/nixpkgs", "systems" = "hyprland/systems" }
+exclude_follow = ["*"]
 
 [inputs.hyprland]
 url = "github:hyprwm/hyprland"
 group = "hyprland-stack"
+exclude_follow = ["*"]
 
 [inputs.hyprland-plugins]
 url = "github:hyprwm/hyprland-plugins"
 group = "hyprland-stack"
 follows = { "hyprland" = "hyprland" }
+exclude_follow = ["*"]
 
 [inputs.hyprlock]
 url = "github:hyprwm/hyprlock"
 group = "hyprland-stack"
 follows = { "hyprgraphics" = "hyprland/hyprgraphics", "hyprlang" = "hyprland/hyprlang", "hyprutils" = "hyprland/hyprutils", "nixpkgs" = "hyprland/nixpkgs", "systems" = "hyprland/systems" }
+exclude_follow = ["*"]
 
 [inputs.hyprpaper]
 url = "github:hyprwm/hyprpaper"
 group = "hyprland-stack"
 follows = { "hyprgraphics" = "hyprland/hyprgraphics", "hyprlang" = "hyprland/hyprlang", "hyprutils" = "hyprland/hyprutils", "nixpkgs" = "hyprland/nixpkgs", "systems" = "hyprland/systems" }
+exclude_follow = ["*"]
 
 [inputs.ignoreBoy]
 url = "github:Ookiiboy/ignoreBoy"
@@ -225,6 +240,7 @@ group = "steam-integrations"
 [inputs.monocle]
 url = "github:Multipixelone/monocle/nix-build"
 group = "zellij-plugins"
+exclude_follow = ["nixpkgs"]
 
 [inputs.musnix]
 url = "github:musnix/musnix"
@@ -245,6 +261,7 @@ follows = { "nixpkgs" = "nixpkgs" }
 url = "github:fufexan/nix-gaming"
 group = "gaming-stack"
 follows = { "flake-parts" = "flake-parts", "nixpkgs" = "nixpkgs" }
+exclude_follow = ["*"]
 
 [inputs.nix-hardware]
 url = "github:NixOS/nixos-hardware/master"
@@ -332,6 +349,7 @@ follows = { "nixpkgs" = "nixpkgs" }
 [inputs.room]
 url = "github:Multipixelone/room/reduce-binary-size"
 group = "zellij-plugins"
+exclude_follow = ["nixpkgs"]
 
 [inputs.roomieorder]
 url = "github:Multipixelone/roomieorder"
@@ -408,12 +426,15 @@ group = "video-downloads"
 [inputs.zjstatus]
 url = "github:Multipixelone/zjstatus/feature/inbox-attention-widget"
 group = "zellij-plugins"
+exclude_follow = ["nixpkgs"]
 
 [inputs.zjstatus-hints]
 url = "github:Multipixelone/zjstatus-hints/nix-build"
 group = "zellij-plugins"
 follows = { "rust-overlay" = "monocle/rust-overlay" }
+exclude_follow = ["nixpkgs"]
 
 [inputs.zsm]
 url = "github:Multipixelone/zsm/nix-build"
 group = "zellij-plugins"
+exclude_follow = ["nixpkgs"]

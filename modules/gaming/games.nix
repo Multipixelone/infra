@@ -13,6 +13,7 @@
     nix-gaming = {
       url = "github:fufexan/nix-gaming";
       group = "gaming-stack";
+      exclude_follow = [ "*" ];
       follows = {
         nixpkgs = "nixpkgs";
         flake-parts = "flake-parts";

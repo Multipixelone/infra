@@ -3,8 +3,9 @@
 - Declare dependencies under `tack.inputs` alongside existing module config
   (or `config.tack.inputs` when using explicit `config`). Use `just update-pins` to
   regenerate `.tack/pins.toml` and update `.tack/pins.lock.json`. `flake.nix`
-  is a static entrypoint. Keep follows explicit; blanket auto-follows caused
-  lock churn.
+  is a static entrypoint. `lib/render-pins.nix` owns the exact-name
+  `[all_follow]` rules; use per-pin `exclude_follow` for binary-cache or
+  rebuild-sensitive pins.
 - `README.md` is generated from `text.readme` contributions. Edit its Nix
   sources instead. `nix run .#generate-files` rewrites `files.file` outputs;
   pre-commit also runs this generator, so review its diffs.
