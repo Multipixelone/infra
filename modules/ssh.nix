@@ -42,6 +42,11 @@ in
           enable = true;
           openFirewall = true;
         };
+        # mosh-server otherwise lives forever after its client vanishes, keeping
+        # a login shell (and a detached zellij client) per abandoned connection.
+        # Exit after 48h without a client packet. Read once at server start
+        # via pam_env, so sessionVariables (not environment.variables).
+        environment.sessionVariables.MOSH_SERVER_NETWORK_TMOUT = "172800";
 
         services.openssh = {
           enable = true;
