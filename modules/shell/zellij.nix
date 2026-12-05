@@ -113,15 +113,21 @@
       # running is touched, because `delete-all-sessions` only acts on entries
       # whose server is already gone.
       #
-      # Deliberately NOT a reaper for live-but-detached sessions. zellij
-      # exposes `connected_clients` and `creation_time` and nothing else -
-      # there is no last-activity timestamp, so a detached session running a
-      # multi-hour agent is indistinguishable from one abandoned days ago. An
-      # age-based timer would eventually kill real work unattended. Killing
-      # those stays manual; the scroll_buffer_size cap above is what keeps
-      # their cost bounded in the meantime.
+      # Live-but-detached sessions are NOT reaped by age: zellij has no
+      # last-activity timestamp, so a detached multi-hour agent looks like an
+      # abandoned shell. The one exception is the blank launcher a mosh login
+      # leaves behind: no client attached, one tab, one terminal pane sitting
+      # at a prompt in $HOME, and zellij's shell-integration state (OSC 133)
+      # showing no command ever submitted (`command_state.last == null`).
+      # Missing or failed metadata fails closed. Those are killed first, and
+      # the purge below then drops their resurrection entries.
+      #
+      # Prevention is built in: on a fresh login, reconnect with the native
+      # session manager (Ctrl o, w) before running anything. It closes the
+      # launcher via switch_session_and_close_current. The zsm picker (Alt z)
+      # does a plain switch and leaves the blank behind.
       systemd.user.services.zellij-prune-exited = {
-        Unit.Description = "Purge zellij's exited-session resurrection entries";
+        Unit.Description = "Kill untouched detached zellij sessions and purge exited ones";
         Service = {
           Type = "oneshot";
           # XDG_CACHE_HOME is redirected to ~/.local/cache (modules/xdg/mimeo.nix)
@@ -129,7 +135,35 @@
           # it. Without this zellij looks in ~/.cache, finds nothing, and the
           # timer silently succeeds while cleaning nothing.
           Environment = [ "XDG_CACHE_HOME=${hmArgs.config.xdg.cacheHome}" ];
-          ExecStart = "${hmArgs.config.programs.zellij.package}/bin/zellij delete-all-sessions --yes";
+          ExecStart = [
+            (toString (
+              pkgs.writeScript "zellij-prune-untouched" ''
+                #!${pkgs.fish}/bin/fish
+                set -l zellij ${hmArgs.config.programs.zellij.package}/bin/zellij
+                for s in ($zellij list-sessions --short --no-formatting 2>/dev/null)
+                    $zellij -s $s action list-panes -aj 2>/dev/null | ${pkgs.jq}/bin/jq -e --arg home ${hmArgs.config.home.homeDirectory} '
+                      map(select(.is_plugin | not)) as $t
+                      | ([.[].tab_id] | unique | length) == 1
+                        and all(.[] | select(.is_plugin); .plugin_url | IN("zjstatus", "zjstatus-hints"))
+                        and ($t | length) == 1
+                        and ($t[0] | .terminal_command == null
+                          and (.command_state | type) == "object"
+                          and .command_state.reports_markers == true
+                          and .command_state.phase == "Typing"
+                          and (.command_state | has("last")) and .command_state.last == null
+                          and .command_state.cwd.path == $home)
+                    ' >/dev/null; or continue
+                    # Checked last, right before the kill. A missing session still
+                    # exits 0 but prints an error, so require exactly the header.
+                    set -l clients ($zellij -s $s action list-clients 2>/dev/null); or continue
+                    test (count $clients) -eq 1; and string match -q 'CLIENT_ID*' -- $clients[1]; or continue
+                    echo "killing untouched session $s"
+                    $zellij kill-session $s
+                end
+              ''
+            ))
+            "${hmArgs.config.programs.zellij.package}/bin/zellij delete-all-sessions --yes"
+          ];
         };
       };
       systemd.user.timers.zellij-prune-exited = {
