@@ -39,6 +39,7 @@
       home-manager.users.${config.flake.meta.owner.username} = {
         dconf.enable = true;
         imports = [
+          config.flake.modules.homeManager.desktop
           config.flake.modules.homeManager.gui
           config.flake.modules.homeManager.media
         ];

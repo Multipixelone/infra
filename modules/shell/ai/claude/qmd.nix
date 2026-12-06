@@ -4,7 +4,7 @@
     url = "github:tobi/qmd";
     group = "ai-tooling";
   };
-  flake.modules.homeManager.base = {
+  flake.modules.homeManager.desktop = {
     imports = [
       inputs.qmd.homeModules.default
     ];

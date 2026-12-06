@@ -5,7 +5,7 @@
     };
 
     homeManager = {
-      base =
+      desktop =
         hmArgs@{ lib, pkgs, ... }:
         let
           # wrap secret into gcalcli cli

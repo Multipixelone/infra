@@ -7,7 +7,7 @@
       ];
     };
   nixpkgs.config.allowUnfreePackages = [ "github-copilot-cli" ];
-  flake.modules.homeManager.base =
+  flake.modules.homeManager.desktop =
     { pkgs, ... }:
     {
       home.packages = [

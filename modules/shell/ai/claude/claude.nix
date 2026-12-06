@@ -4,7 +4,7 @@
 }:
 {
   nixpkgs.config.allowUnfreePackages = [ "claude-code" ];
-  flake.modules.homeManager.base =
+  flake.modules.homeManager.desktop =
     # { pkgs, ... }:
     let
       aiConfig = config.flake.aiConfig;
