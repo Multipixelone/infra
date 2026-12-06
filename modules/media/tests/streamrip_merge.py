@@ -128,7 +128,10 @@ def merge(managed, cfg):
                 doc[section][key] = value
     deep_merge(doc, managed)
     new = tomlkit.dumps(doc)
-    ConfigData.from_toml(new)  # Exact pinned typed loader, before atomic replacement.
+    # The typed loader reports unknown options rather than rejecting them.
+    # Refuse to replace the config if streamrip would ignore any of its options.
+    if ConfigData.from_toml(new).unused:
+        raise ValueError("streamrip config contains unused options")
 
     if new != old or replace_store_link:
         cfg.parent.mkdir(parents=True, exist_ok=True)
