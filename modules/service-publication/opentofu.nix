@@ -1632,7 +1632,8 @@ args@{
           }
           ''
             set -euo pipefail
-            raw_scripts=$(find "$src" -type f -name '*.sh' -print)
+            # The Tack pin bootstrapper must run even without a usable infra lock.
+            raw_scripts=$(find "$src" -type f -name '*.sh' ! -path "$src/lib/update-pins.sh" -print)
             if [ -n "$raw_scripts" ]; then
               echo "tracked raw shell scripts are forbidden:" >&2
               echo "$raw_scripts" >&2
