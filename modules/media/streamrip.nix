@@ -466,7 +466,10 @@ in
       ];
     };
 
-  flake.modules.homeManager.media =
+  # Interactive Streamrip is workstation tooling, not a server/media-role
+  # package. `desktop` is shared by NixOS pc hosts (via nixos.pc) and Hylia;
+  # the upstream flake only packages x86_64-linux, so guard on that platform.
+  flake.modules.homeManager.desktop =
     {
       pkgs,
       config,
@@ -1926,7 +1929,7 @@ in
         finish_match_evidence 0
       '';
     in
-    {
+    lib.mkIf (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
       home.packages = [
         pkgs.streamrip
         spotify-qobuz-albums
