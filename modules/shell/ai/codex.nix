@@ -15,14 +15,14 @@
   # OpenAI Codex — terminal coding agent, the OpenAI counterpart to Claude
   # Code. Apache-2.0, so no unfree allowlisting needed. Both packages
   # support aarch64-darwin, so this lands on the Mac (hylia) via the
-  # shared homeManager `base` module. Codex uses pinned upstream binaries
+  # shared homeManager `desktop` module. Codex uses pinned upstream binaries
   # from codex-nix because the locked nixpkgs package lags upstream.
   #
   #   codex      — the CLI agent (`codex`); auth via ChatGPT login or
   #                OPENAI_API_KEY.
   #   codex-acp  — Agent Client Protocol adapter, so Codex can be driven from
   #                ACP-speaking editors (Zed, etc.) the same way as other agents.
-  flake.modules.homeManager.base =
+  flake.modules.homeManager.desktop =
     { lib, pkgs, ... }:
     {
       # Use Home Manager's Codex module instead of installing the package
