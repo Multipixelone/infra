@@ -472,11 +472,21 @@ writeShellApplication {
         prebuild_with_colmena
         return
       fi
-      local plan supported reason drv_text host drv
+      local plan supported reason drv_text host drv ticker
+      local started=$SECONDS eval_status=0
       local built_hosts=() installables=()
-      echo "evaluating the colmenaHive derivations of every host tagged service-publication" >&2
+      echo "evaluating publication host derivations (this can take a few minutes; the live build tree starts next)" >&2
+      (
+        while sleep 10 >/dev/null 2>&1; do
+          printf '  still evaluating publication hosts (%ds elapsed)\n' "$((SECONDS - started))"
+        done
+      ) >&2 &
+      ticker=$!
       plan=$(nix --extra-experimental-features 'nix-command flakes' eval --json \
-        "$repo_root#colmenaHive" --apply "$prebuild_plan_expr") || return 1
+        "$repo_root#colmenaHive" --apply "$prebuild_plan_expr") || eval_status=$?
+      kill "$ticker" 2>/dev/null || true
+      wait "$ticker" 2>/dev/null || true
+      ((eval_status == 0)) || return "$eval_status"
       supported=$(jq -r '.supported' <<<"$plan") || return 1
       if [[ $supported != true ]]; then
         reason=$(jq -r '.reason' <<<"$plan") || return 1
