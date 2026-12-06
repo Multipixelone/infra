@@ -14,6 +14,13 @@ render() {
 	nix --extra-experimental-features 'nix-command pipe-operators' eval --offline --raw --file lib/render-pins.nix
 }
 
+# Byte-exact comparison via coreutils; CI runners need not ship diffutils/cmp.
+same_file() {
+	[[ -f $1 && -f $2 ]] || return 1
+	local a b
+	a=$(sha256sum <"$1") && b=$(sha256sum <"$2") && [[ $a == "$b" ]]
+}
+
 check_lock() {
 	jq -e --slurpfile inputs "$1" '
     ($inputs[0] | map_values(.url)) as $urls |
@@ -79,7 +86,7 @@ mkdir "$tmp/old" "$tmp/candidate"
 render >"$tmp/rendered.toml"
 read_inputs "$tmp/rendered.toml" >"$tmp/inputs.json"
 if "$check_only"; then
-	cmp -s "$tmp/rendered.toml" "$manifest" || fail 'generated manifest differs; run just update-pins'
+	same_file "$tmp/rendered.toml" "$manifest" || fail 'generated manifest differs; run just update-pins'
 	check_lock "$tmp/inputs.json" "$lock" || fail 'lock names or URLs differ from the generated manifest'
 	exit 0
 fi
@@ -128,8 +135,8 @@ bootstrap='tarball+https://releases.nixos.org/nixos/unstable/nixos-27.05pre11323
 TACK_DIR="$tmp/candidate" nix --extra-experimental-features 'nix-command flakes' run \
 	--option accept-flake-config false --no-write-lock-file "$bootstrap" -- update "$@"
 
-cmp -s "$tmp/rendered.toml" "$tmp/candidate/pins.toml" || fail 'Tack rewrote the generated manifest'
-cmp -s .tack/default.nix "$tmp/candidate/default.nix" || fail 'Tack rewrote the resolver'
+same_file "$tmp/rendered.toml" "$tmp/candidate/pins.toml" || fail 'Tack rewrote the generated manifest'
+same_file .tack/default.nix "$tmp/candidate/default.nix" || fail 'Tack rewrote the resolver'
 check_lock "$tmp/inputs.json" "$tmp/candidate/pins.lock.json" || fail 'Tack did not lock exactly the declared names and URLs'
 if (($#)); then
 	jq -en --slurpfile old "$tmp/old/pins.lock.json" --slurpfile new "$tmp/candidate/pins.lock.json" \
@@ -141,23 +148,23 @@ if (($#)); then
 fi
 
 # Never replace newer local work; re-render to catch concurrent declaration edits.
-cmp -s "$tmp/old/pins.toml" "$manifest" || fail 'manifest changed concurrently; retry'
+same_file "$tmp/old/pins.toml" "$manifest" || fail 'manifest changed concurrently; retry'
 if [[ -f $tmp/old/pins.lock.json ]]; then
-	cmp -s "$tmp/old/pins.lock.json" "$lock" || fail 'lock changed concurrently; retry'
+	same_file "$tmp/old/pins.lock.json" "$lock" || fail 'lock changed concurrently; retry'
 else
 	[[ ! -e $lock ]] || fail 'lock appeared concurrently; retry'
 fi
 render >"$tmp/recheck.toml"
-cmp -s "$tmp/rendered.toml" "$tmp/recheck.toml" || fail 'declarations changed concurrently; retry'
+same_file "$tmp/rendered.toml" "$tmp/recheck.toml" || fail 'declarations changed concurrently; retry'
 
 chmod 644 "$tmp/candidate/pins.lock.json" "$tmp/rendered.toml"
 # Each replacement is atomic on its own. Roll back both if promotion fails
 # or receives a trappable signal between replacements.
 promoting=true
-if ! cmp -s "$tmp/candidate/pins.lock.json" "$lock"; then
+if ! same_file "$tmp/candidate/pins.lock.json" "$lock"; then
 	mv -f -- "$tmp/candidate/pins.lock.json" "$lock"
 fi
-if ! cmp -s "$tmp/rendered.toml" "$manifest"; then
+if ! same_file "$tmp/rendered.toml" "$manifest"; then
 	mv -f -- "$tmp/rendered.toml" "$manifest"
 fi
 # Tack writes a combined diff per patched pin; the resolver verifies it.
