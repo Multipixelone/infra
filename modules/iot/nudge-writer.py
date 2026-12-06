@@ -56,7 +56,7 @@ WEATHER_ENTITY = "weather.openweathermap"
 RAIN_SENSOR = "sensor.openweathermap_peak_rain_chance_12h"
 TEMP_SENSOR = "sensor.openweathermap_temperature"
 CONDITION_SENSOR = "sensor.openweathermap_condition"
-PERSONS = ["person.finn", "person.ciara", "person.emily"]
+PERSONS = ["person.finn", "person.ciara"]
 SUN_SENSOR = "sensor.sun_next_setting"
 
 # Edit me to nudge which chore the dashboard surfaces first. Lower = preferred.
