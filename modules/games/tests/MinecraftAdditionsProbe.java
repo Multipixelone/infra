@@ -44,6 +44,14 @@ public final class MinecraftAdditionsProbe extends JavaPlugin {
         getLogger().info("PASS " + label);
     }
 
+    private void checkPaperVersion() {
+        String expectedPrefix = expectations.get("paperVersionPrefix").getAsString();
+        String actual = Bukkit.getVersion();
+        check(
+                actual.startsWith(expectedPrefix),
+                "Paper runtime version starts with " + expectedPrefix + " (got " + actual + ")");
+    }
+
     private JsonObject json(String resource) throws Exception {
         try (var input = getResource(resource)) {
             return new Gson()
@@ -323,9 +331,7 @@ public final class MinecraftAdditionsProbe extends JavaPlugin {
                                                                             .isPluginEnabled(name),
                                                                     name + " enabled");
                                                         }
-                                                        check(
-                                                                Bukkit.getVersion().contains("248"),
-                                                                "pinned Paper build 248");
+                                                        checkPaperVersion();
                                                         World world = Bukkit.getWorld("world");
                                                         AxiomPaper axiom =
                                                                 (AxiomPaper)

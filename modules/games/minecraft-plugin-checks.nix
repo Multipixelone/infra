@@ -552,6 +552,9 @@ in
           touch "$out"
         '';
     checks.games-minecraft-plugins =
+      let
+        paper = cfg.infra.games.artifacts.games-paper-survival;
+      in
       pkgs.runCommand "games-minecraft-plugins-check"
         {
           nativeBuildInputs = [
@@ -587,7 +590,8 @@ in
                       games-luckperms-libraries = additionsLuckPermsLibraries pkgs;
                     }
                   );
-                  paper = "${cfg.infra.games.artifacts.games-paper-survival}/lib/minecraft/server.jar";
+                  paper = "${paper}/lib/minecraft/server.jar";
+                  paperVersion = paper.version;
                   vanilla = pkgs.fetchurl {
                     name = "minecraft-server-26.3.jar";
                     url = "https://piston-data.mojang.com/v1/objects/33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c/server.jar";

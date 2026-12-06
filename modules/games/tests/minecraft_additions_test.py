@@ -14,6 +14,11 @@ import zipfile
 import yaml
 
 fixture = json.loads(pathlib.Path(sys.argv[1]).read_text())
+# The artifact uses <version>-build.<build>; Bukkit starts with <version>-<build>-.
+paper_version = fixture["paperVersion"]
+paper_match = re.fullmatch(r"(.+)-build\.([0-9]+)", paper_version)
+assert paper_match, f"unexpected Paper artifact version: {paper_version!r}"
+minecraft_version, paper_build = paper_match.groups()
 artifacts = fixture["artifacts"]
 plugins = {
     "doubledoors": ("DoubleDoors", "1.4.9"),
@@ -343,7 +348,13 @@ with tempfile.TemporaryDirectory(prefix="minecraft-additions-") as directory:
     )
     (classes / "bootstrap.json").write_text(json.dumps(bootstrap))
     (classes / "expectations.json").write_text(
-        json.dumps({"grants": grants, "denials": denials})
+        json.dumps(
+            {
+                "paperVersionPrefix": f"{minecraft_version}-{paper_build}-",
+                "grants": grants,
+                "denials": denials,
+            }
+        )
     )
     with zipfile.ZipFile(root / "plugins/probe.jar", "w") as jar:
         for path in classes.rglob("*"):
@@ -395,5 +406,6 @@ with tempfile.TemporaryDirectory(prefix="minecraft-additions-") as directory:
         f"Disposable child peak RSS: {resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024:.0f} MiB"
     )
     print(
-        "PASS: gameplay plugins on Paper 26.3 build 248, effective rank policy and runtime restrictions"
+        f"PASS: gameplay plugins on Paper {minecraft_version} build {paper_build}, "
+        "effective rank policy and runtime restrictions"
     )
