@@ -7,5 +7,6 @@
       wifi
       media
     ];
+    services.speechd.enable = false;
   };
 }
