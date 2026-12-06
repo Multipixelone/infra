@@ -103,9 +103,14 @@
   flake.modules.homeManager.media =
     hmArgs@{
       pkgs,
+      hosts,
+      osConfig ? { },
       ...
     }:
     let
+      # ipod-sync starts transcode-music and playlist-downloader, which only
+      # Link's homeManager.beets defines; other media hosts keep the rest.
+      isLink = (osConfig.networking.hostName or "") == hosts.link.hostName;
       playlist-download = inputs.playlist-download.packages.${pkgs.stdenv.hostPlatform.system};
       # wrap secret into lastfm scrobbler
       lastfm-wrapped = pkgs.writeShellScriptBin "rb-scrobbler" ''
@@ -142,7 +147,7 @@
           mode = "400";
         };
       };
-      home.sessionVariables = {
+      home.sessionVariables = lib.mkIf isLink {
         IPOD_DIR = "/run/media/${config.flake.meta.owner.username}/FINNR_S IPO";
       };
       home.packages = [
@@ -151,8 +156,7 @@
 
         lastfm-wrapped
         rockbox-database
-
-        ipod-sync
-      ];
+      ]
+      ++ lib.optional isLink ipod-sync;
     };
 }

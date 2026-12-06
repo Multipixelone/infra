@@ -35,20 +35,20 @@
       };
     };
 
-  flake.modules.homeManager.media =
-    { pkgs, ... }:
-    let
-      beets-lossyflac = withSystem pkgs.stdenv.hostPlatform.system (
-        psArgs: psArgs.config.packages.beets-lossyflac
-      );
-      convert-lossyflac = withSystem pkgs.stdenv.hostPlatform.system (
-        psArgs: psArgs.config.packages.convert-lossyflac
-      );
-    in
-    {
-      home.packages = [
-        beets-lossyflac
-      ]
-      ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ convert-lossyflac ];
-    };
+  flake.modules.homeManager = {
+    beets =
+      { pkgs, ... }:
+      {
+        home.packages = [
+          (withSystem pkgs.stdenv.hostPlatform.system (psArgs: psArgs.config.packages.beets-lossyflac))
+        ];
+      };
+    media =
+      { pkgs, ... }:
+      {
+        home.packages = lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+          (withSystem pkgs.stdenv.hostPlatform.system (psArgs: psArgs.config.packages.convert-lossyflac))
+        ];
+      };
+  };
 }

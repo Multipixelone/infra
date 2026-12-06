@@ -474,6 +474,8 @@ in
       pkgs,
       config,
       lib,
+      hosts,
+      osConfig ? { },
       ...
     }:
     let
@@ -1932,8 +1934,10 @@ in
     lib.mkIf (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
       home.packages = [
         pkgs.streamrip
-        spotify-qobuz-albums
-      ];
+      ]
+      # spotify-qobuz-albums inventories the single Beets library database,
+      # which exists only on Link (homeManager.beets via modules/link/imports.nix).
+      ++ lib.optional ((osConfig.networking.hostName or "") == hosts.link.hostName) spotify-qobuz-albums;
       programs.fish.functions.rs = ''
         #!/bin/fish
         ${lib.getExe pkgs.streamrip} search qobuz album "$argv"

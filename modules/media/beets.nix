@@ -70,7 +70,10 @@ in
     #   flake = false;
     # };
   };
-  flake.modules.homeManager.media =
+  # Library-backed Beets is Link-only: the library database and its consumers
+  # (Listen, OpenClaw, nightly backfills, iPod transcodes) must have exactly
+  # one copy. modules/link/imports.nix imports this into Link's owner HM user.
+  flake.modules.homeManager.beets =
     hmArgs@{
       pkgs,
       hosts,
