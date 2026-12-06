@@ -39,6 +39,7 @@ in
         }
       )
     ];
+    stylix.targets.qt.enable = false;
     systemd.sleep.settings.Sleep = sleepPolicy;
   };
 
