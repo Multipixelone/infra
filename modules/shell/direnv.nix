@@ -19,12 +19,6 @@
     imports = [ inputs.direnv-instant.homeModules.direnv-instant ];
     programs = {
       direnv-instant.enable = true;
-      # devenv 2.x native auto-activation for projects with a devenv.nix
-      # (trust each with `devenv allow`). The nixpkgs package does not ship
-      # the fish vendor snippet, so source the hook explicitly.
-      fish.interactiveShellInit = ''
-        devenv hook fish | source
-      '';
       direnv = {
         enable = true;
         # config = { };
