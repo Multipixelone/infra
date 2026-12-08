@@ -8,9 +8,6 @@
     { pkgs, config, ... }:
     let
       moondeck = withSystem pkgs.stdenv.hostPlatform.system (psArgs: psArgs.config.packages.moondeck);
-      hyprctl-instance = withSystem pkgs.stdenv.hostPlatform.system (
-        psArgs: psArgs.config.packages.hyprctl-instance
-      );
       sh = lib.getExe pkgs.bash;
       # Keep this named so $mod+1..10 cannot land here; stray windows (including Obsidian) were streamed.
       # Named workspaces lack a stable numeric ID; match by name/address instead.
@@ -86,11 +83,8 @@
         # Session Environment
         ${gamescope-env}
 
-        # Define and parse arguments using fish's built-in argparse
-        argparse -i 'x/extra-args=' -- $argv
-        if test $status -ne 0
-          exit 1
-        end
+        # Stop at the child command; even wrapper-looking args belong to it.
+        argparse -s 'x/extra-args=' -- $argv; or exit 1
 
         # The remaining arguments ($argv) are the command to be run
         if test (count $argv) -eq 0
@@ -120,14 +114,11 @@
         # Combine base args with dynamic resolution
         set -l final_args ${lib.escapeShellArgs gamescope-base-opts} -w $gs_width -h $gs_height -r $gs_refresh
 
-        # Add args from -x/--extra-args flag, splitting the string into a list
-        if set -q _flag_extra_args
-          set -a final_args (string split ' ' -- $_flag_extra_args)
-        end
-
-        # For legacy support, add args from GAMESCOPE_EXTRA_OPTS if it exists
-        if set -q GAMESCOPE_EXTRA_OPTS
-          set -a final_args (string split ' ' -- $GAMESCOPE_EXTRA_OPTS)
+        # Tokenize -x and then the legacy env var, honoring quotes without shell expansion.
+        set -l extra_args
+        for options in $_flag_extra_args $GAMESCOPE_EXTRA_OPTS
+          printf '%s\0' "$options" | read --null --tokenize --list extra_args; or exit 1
+          set -a final_args $extra_args
         end
 
         # Execute gamescope with the final arguments and the command
@@ -151,31 +142,23 @@
           return 1
         }
       '';
-      # Verify socket ownership before using the shared resolver's candidate.
+      # Pin every operation to Sunshine's inherited compositor; never rediscover it.
       stream-session-shell = ''
         ${stream-ipc-shell}
+        XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+        export XDG_RUNTIME_DIR
         stream_instance_valid() {
-          local signature=$1
+          local signature=''${HYPRLAND_INSTANCE_SIGNATURE:-}
           [[ "$signature" =~ ^[[:alnum:]_-]+$ ]] &&
             [[ -d "$XDG_RUNTIME_DIR" && -O "$XDG_RUNTIME_DIR" ]] &&
             [[ -S "$XDG_RUNTIME_DIR/hypr/$signature/.socket.sock" && -O "$XDG_RUNTIME_DIR/hypr/$signature/.socket.sock" ]] &&
-            HYPRLAND_INSTANCE_SIGNATURE="$signature" timeout --kill-after=0.2s 0.5s hyprctl monitors -j >/dev/null 2>&1
+            timeout --kill-after=0.2s 0.5s hyprctl monitors -j >/dev/null 2>&1
         }
-        stream_resolve_instance() {
-          local candidate
-          XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-          export XDG_RUNTIME_DIR
-          if stream_instance_valid "''${HYPRLAND_INSTANCE_SIGNATURE:-}"; then
-            export HYPRLAND_INSTANCE_SIGNATURE
-            return 0
+        stream_require_instance() {
+          if ! stream_instance_valid; then
+            stream_warn "Sunshine has no live inherited Hyprland instance with a current-user IPC socket"
+            return 1
           fi
-          if candidate=$(timeout --kill-after=0.2s 0.5s hyprctl-instance) && stream_instance_valid "$candidate"; then
-            HYPRLAND_INSTANCE_SIGNATURE=$candidate
-            export HYPRLAND_INSTANCE_SIGNATURE
-            return 0
-          fi
-          echo "No live Hyprland instance with a current-user IPC socket found" >&2
-          return 1
         }
       '';
       # Both prep and the detached launcher use the same Sunshine defaults and
@@ -202,14 +185,21 @@
       # Shared by prep, rollback, and undo. Fail closed on an unknown backend.
       stream-output-shell = ''
         stream_backend() {
-          jq -er '
-            if type != "array" then error("invalid monitor list")
-            else first(.[] | select(.name == "SUNSHINE") | (.hardwareDetails.backend // "unknown")) // "absent"
+          jq -ers '
+            if length != 1 or (.[0] | type) != "array" then error("invalid monitor list")
+            else .[0] |
+              if any(.[]; type != "object" or (.name | type) != "string") then error("invalid monitor entry")
+              else map(select(.name == "SUNSHINE")) |
+                if length == 0 then "absent"
+                elif length == 1 and .[0].hardwareDetails.backend == "headless" then "headless"
+                else "non-headless"
+                end
+              end
             end'
         }
         stream_teardown() {
-          if ! stream_instance_valid "''${HYPRLAND_INSTANCE_SIGNATURE:-}"; then
-            echo "Skipping SUNSHINE teardown: selected compositor is gone" >&2
+          if ! stream_instance_valid; then
+            echo "Skipping SUNSHINE teardown: no live inherited compositor" >&2
             return 0
           fi
           local monitors backend deadline
@@ -242,7 +232,6 @@
       prep =
         let
           packages = [
-            hyprctl-instance
             pkgs.gawk
             pkgs.coreutils
             pkgs.procps
@@ -258,8 +247,24 @@
               ${stream-session-shell}
               ${stream-mode-shell}
               ${stream-output-shell}
-              stream_resolve_instance || exit 1
-              # Sunshine does not run this step's undo if prep fails.
+              stream_require_instance || exit 1
+
+              # Unlock PC for Steam Deck (opt-in).
+              # pkill -USR1 hyprlock || true
+
+              # Adopt a stale headless SUNSHINE if undo never ran; creating another
+              # output can give it a different name that output_name won't match.
+              if ! backend=$(stream_ipc -j monitors all | stream_backend); then
+                stream_warn "Could not inventory monitors before SUNSHINE prep"
+                exit 1
+              fi
+              case "$backend" in
+                absent|headless) ;;
+                *) stream_warn "Refusing to adopt non-headless SUNSHINE"; exit 1 ;;
+              esac
+
+              # Sunshine does not run this step's undo if prep fails. Arm rollback
+              # only once we know we can create or adopt the headless output.
               stream_prep_exit() {
                 local status=$?
                 trap - EXIT
@@ -269,18 +274,9 @@
                 exit "$status"
               }
               trap stream_prep_exit EXIT
-
-              # Unlock PC for Steam Deck (opt-in).
-              # pkill -USR1 hyprlock || true
-
-              # Adopt a stale headless SUNSHINE if undo never ran; creating another
-              # output can give it a different name that output_name won't match.
-              backend=$(stream_ipc -j monitors all | stream_backend)
-              case "$backend" in
-                absent) stream_ok output create headless SUNSHINE ;;
-                headless) ;;
-                *) stream_warn "Refusing to adopt non-headless SUNSHINE"; exit 1 ;;
-              esac
+              if [[ $backend == absent ]]; then
+                stream_ok output create headless SUNSHINE
+              fi
 
               # To retry HDR, add `cm = "hdr"` below. HDR on the headless output
               # segfaulted Hyprland 0.55's aquamarine backend (CHeadlessOutput::commit).
@@ -341,7 +337,6 @@
               ${stream-session-shell}
               ${stream-output-shell}
               # Missing/restarted compositor or absent SUNSHINE is harmless.
-              stream_resolve_instance || exit 0
               stream_teardown
             '';
           };
@@ -405,13 +400,16 @@
                 deadline=$((SECONDS + 20))
                 while (( SECONDS < deadline )); do
                   kill -0 "$pid" 2>/dev/null || exit 0
-                  if ! ready=$(stream_ipc repl "
+                  status=0
+                  ready=$(stream_ipc repl "
                     local w = hl.get_window('pid:$pid')
                     return w ~= nil and w.class == 'gamescope' and not w.hidden
-                  "); then
+                  ") || status=$?
+                  if (( status != 0 )) || [[ $ready != true && $ready != false ]]; then
+                    stream_warn "Readiness IPC failed for gamescope launch PID $pid: status=$status, reply=''${ready:-<empty>}"
                     exit 0
                   fi
-                  if [[ $ready != true ]]; then sleep 0.25; continue; fi
+                  if [[ $ready == false ]]; then sleep 0.25; continue; fi
                   # Let gamescope's own -f take effect before the fallback.
                   sleep 0.5
                   stream_ok eval "
@@ -442,7 +440,6 @@
         pkgs.writeShellApplication {
           name = "bigpicture-launch";
           runtimeInputs = [
-            hyprctl-instance
             pkgs.jq
             pkgs.coreutils
             config.programs.hyprland.package
@@ -450,11 +447,11 @@
           text = ''
             ${stream-session-shell}
             ${stream-mode-shell}
-            stream_resolve_instance || exit 1
+            stream_require_instance || exit 1
 
-            # Forward only validated client mode values to the compositor-launched worker.
+            # Pin the worker to the same compositor and forward validated client mode values.
             stream_ok dispatch "hl.dsp.exec_cmd(
-              'exec ${pkgs.coreutils}/bin/env SUNSHINE_CLIENT_WIDTH=$width SUNSHINE_CLIENT_HEIGHT=$height SUNSHINE_CLIENT_FPS=$refresh_rate ${lib.getExe stream-gamescope}',
+              'exec ${pkgs.coreutils}/bin/env HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE SUNSHINE_CLIENT_WIDTH=$width SUNSHINE_CLIENT_HEIGHT=$height SUNSHINE_CLIENT_FPS=$refresh_rate ${lib.getExe stream-gamescope}',
               {workspace = 'name:${stream-ws}'})"
           '';
         };
@@ -463,11 +460,10 @@
         runtimeInputs = [
           pkgs.coreutils
           config.programs.hyprland.package
-          hyprctl-instance
         ];
         text = ''
           ${stream-session-shell}
-          stream_resolve_instance
+          stream_require_instance || exit 1
           stream_ok dispatch "$1"
         '';
       };
