@@ -19,6 +19,7 @@
         Unit = {
           Description = "MoonDeck streaming server";
           PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
         };
         Service = {
           ExecStart = lib.getExe moondeck;
