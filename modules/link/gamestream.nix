@@ -477,35 +477,6 @@
       ];
       # allow emulating ds5 controller
       boot.kernelModules = [ "uhid" ];
-      # These MUST land before systemd's 73-seat-late.rules, which is what
-      # actually runs the `uaccess` builtin that grants the seat user an ACL
-      # (73-seat-late.rules:16 — `TAG=="uaccess" ... RUN{builtin}+="uaccess"`).
-      # `services.udev.extraRules` writes to 99-local.rules, i.e. *after* 73, so
-      # the tag was recorded and then silently never acted on: /dev/uhid stayed
-      # 0600 root:root and the DS5 pad was dead in every single session
-      # ("Gamepad ds5 is disabled due to Permission denied"). /dev/uinput
-      # appeared to work only because Steam's own 60-steam-input.rules tags it
-      # independently at priority 60. Shipping these as a package puts them at
-      # 70, before the uaccess pass.
-      services.udev.packages = [
-        (pkgs.writeTextFile {
-          name = "sunshine-input-udev-rules";
-          destination = "/lib/udev/rules.d/70-sunshine-input.rules";
-          text = ''
-            KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"
-
-            # Allows Sunshine to access /dev/uhid
-            KERNEL=="uhid", TAG+="uaccess"
-
-            # Joypads. Match keys are comma-separated; the PS5 line previously
-            # separated KERNEL/ATTRS/MODE with bare spaces.
-            KERNEL=="hidraw*", ATTRS{name}=="Sunshine PS5 (virtual) pad", MODE="0660", TAG+="uaccess"
-            SUBSYSTEMS=="input", ATTRS{name}=="Sunshine X-Box One (virtual) pad", MODE="0660", TAG+="uaccess"
-            SUBSYSTEMS=="input", ATTRS{name}=="Sunshine gamepad (virtual) motion sensors", MODE="0660", TAG+="uaccess"
-            SUBSYSTEMS=="input", ATTRS{name}=="Sunshine Nintendo (virtual) pad", MODE="0660", TAG+="uaccess"
-          '';
-        })
-      ];
       # nixpkgs' sunshine module only exposes `capSysAdmin`, so CAP_SYS_NICE has
       # to be bolted onto the wrapper it already defines. Without it, every
       # capture init logs "EGL: context priority set to HIGH but CAP_SYS_NICE
@@ -515,21 +486,6 @@
       # (Worth an upstream option: `capSysNice`, or folding it into capSysAdmin.)
       security.wrappers.sunshine.capabilities = lib.mkForce "cap_sys_admin,cap_sys_nice+p";
 
-      # nixpkgs' sunshine module still sets the obsolete avahi.publish options,
-      # whose warnings abort evaluation under abort-on-warn. Null them and set
-      # the equivalent settings directly until the module is migrated.
-      services.avahi = {
-        publish = {
-          enable = lib.mkForce null;
-          userServices = lib.mkForce null;
-        };
-        settings.publish = {
-          disable-publishing = false;
-          disable-user-service-publishing = false;
-          publish-addresses = true;
-        };
-      };
-
       services.sunshine = {
         enable = true;
         package = pkgs.sunshine.override {
@@ -538,7 +494,6 @@
         capSysAdmin = true;
         openFirewall = true;
         settings = {
-          channels = 2;
           # HDR re-enable: target physical DP-1 instead of the headless SUNSHINE
           # output by setting `output_name = "DP-1";` and `capture = "kms";` (KMS
           # is required to capture HDR metadata; wlr loses it).
