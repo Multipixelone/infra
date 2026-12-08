@@ -12,24 +12,10 @@
         psArgs: psArgs.config.packages.hyprctl-instance
       );
       sh = lib.getExe pkgs.bash;
-      # Dedicated workspace for everything that gets streamed. Deliberately NAMED
-      # rather than numbered: `$mod + <n>` only binds 1-10, so a numbered
-      # workspace is one keystroke away and stray windows drift onto it — an
-      # Obsidian window living on old workspace 7 was being dragged onto the
-      # headless output and shown to the Moonlight client. A named workspace is
-      # reachable only from the explicit `$mod + G` bind.
-      #
-      # Named workspaces get negative internal ids, so anything matching on them
-      # must compare `.workspace.name`, never `.workspace.id`. Keep in sync with
-      # the `workspace name:gaming silent` rules in
-      # modules/hyprland/conf/windowrules.nix and the bind in conf/binds.nix.
+      # Keep this named so $mod+1..10 cannot land here; stray windows (including Obsidian) were streamed.
+      # Named workspaces lack a stable numeric ID; match by name/address instead.
+      # Keep in sync with windowrules.nix's `name:gaming silent` rules and binds.nix's $mod+G.
       stream-ws = "gaming";
-      # `dispatch exec [rules] cmd` is gone: dispatch now takes a lua
-      # expression, and the bracketed rule prefix is exec_cmd's second argument.
-      hypr-exec =
-        cmd:
-        "${lib.getExe' config.programs.hyprland.package "hyprctl"} dispatch "
-        + "\"hl.dsp.exec_cmd('${cmd}', { workspace = 'name:${stream-ws}' })\"";
       steam = lib.getExe config.programs.steam.package + " --";
       # HDR re-enable: set `stream-monitor = "DP-1";` and reference it below in
       # place of the literal "SUNSHINE" headless output to capture the physical
@@ -147,12 +133,27 @@
         # Execute gamescope with the final arguments and the command
         exec ${lib.getExe config.programs.gamescope.package} $final_args -- $argv
       '';
-      # Local to streaming: never trust the shared resolver's newest instance
-      # until its runtime directory and IPC socket belong to this user.
-      stream-session-shell = ''
+      stream-ipc-shell = ''
         stream_ipc() {
           timeout --kill-after=0.2s 1s hyprctl "$@"
         }
+        stream_warn() {
+          printf '%s\n' "$*" >&2
+          ${lib.getExe' pkgs.util-linux "logger"} -t sunshine-workspace -- "$*" || :
+        }
+        stream_ok() {
+          local reply status=0
+          reply=$(stream_ipc "$@") || status=$?
+          if (( status == 0 )) && [[ $reply == ok ]]; then
+            return 0
+          fi
+          stream_warn "hyprctl $1: status=$status, reply=''${reply:-<empty>}"
+          return 1
+        }
+      '';
+      # Verify socket ownership before using the shared resolver's candidate.
+      stream-session-shell = ''
+        ${stream-ipc-shell}
         stream_instance_valid() {
           local signature=$1
           [[ "$signature" =~ ^[[:alnum:]_-]+$ ]] &&
@@ -198,23 +199,46 @@
           exit 1
         fi
       '';
-      # Shared by explicit undo and failed-prep EXIT rollback. Preserve the
-      # selected instance: do not clean up a different compositor after a restart.
-      stream-teardown-shell = ''
+      # Shared by prep, rollback, and undo. Fail closed on an unknown backend.
+      stream-output-shell = ''
+        stream_backend() {
+          jq -er '
+            if type != "array" then error("invalid monitor list")
+            else first(.[] | select(.name == "SUNSHINE") | (.hardwareDetails.backend // "unknown")) // "absent"
+            end'
+        }
         stream_teardown() {
           if ! stream_instance_valid "''${HYPRLAND_INSTANCE_SIGNATURE:-}"; then
             echo "Skipping SUNSHINE teardown: selected compositor is gone" >&2
             return 0
           fi
-          # Each IPC is bounded independently; a failed workspace move must not
-          # prevent output removal. Never remove a physical output.
-          stream_ipc dispatch 'hl.dsp.workspace.move({ workspace = "name:${stream-ws}", monitor = "DP-1" })' ||
-            echo "Warning: could not park the gaming workspace on DP-1" >&2
-          stream_ipc output remove SUNSHINE ||
-            echo "Warning: could not remove SUNSHINE (it may already be absent)" >&2
+          local monitors backend deadline
+          monitors=$(stream_ipc -j monitors all) || return 1
+          backend=$(stream_backend <<<"$monitors") || return 1
+          case "$backend" in
+            absent) return 0 ;;
+            headless) ;;
+            *) stream_warn "Refusing to remove non-headless SUNSHINE"; return 1 ;;
+          esac
+          # Don't park gaming on DP-1: workspace.move carries focus and exposed it locally.
+          # Output removal migrates workspaces without carrying their focus.
+          stream_ok output remove SUNSHINE || :
+          deadline=$((SECONDS + 3))
+          while (( SECONDS < deadline )); do
+            if monitors=$(stream_ipc -j monitors all) &&
+               jq -e 'type == "array" and all(.[]; .name != "SUNSHINE")' <<<"$monitors" >/dev/null; then
+              if jq -e 'any(.[]; .disabled == false and .activeWorkspace.address == "${stream-ws}")' <<<"$monitors" >/dev/null; then
+                stream_warn "SUNSHINE removed, but gaming is active locally; not switching an unrelated workspace"
+                return 1
+              fi
+              return 0
+            fi
+            sleep 0.2
+          done
+          stream_warn "Could not verify removal of the SUNSHINE headless output"
+          return 1
         }
       '';
-      # monitor prep command
       prep =
         let
           packages = [
@@ -233,76 +257,79 @@
             text = ''
               ${stream-session-shell}
               ${stream-mode-shell}
-              ${stream-teardown-shell}
+              ${stream-output-shell}
               stream_resolve_instance || exit 1
-              # Sunshine does not run this prep's undo when prep itself fails.
-              # Arm rollback before creating OR adopting a stale SUNSHINE output.
+              # Sunshine does not run this step's undo if prep fails.
               stream_prep_exit() {
                 local status=$?
                 trap - EXIT
                 if (( status != 0 )); then
-                  stream_teardown || echo "Warning: SUNSHINE rollback failed" >&2
+                  stream_teardown || stream_warn "SUNSHINE rollback failed"
                 fi
                 exit "$status"
               }
               trap stream_prep_exit EXIT
-              # HDR re-enable: add `cm = "hdr"` to the `hl.monitor` table below.
-              # Currently SDR — committing an HDR/color-managed
-              # virtual output segfaults Hyprland 0.55's aquamarine backend
-              # (CHeadlessOutput::commit), which crashed the whole session and
-              # made Sunshine app launches fail.
-              # Unlock PC (so I don't have to type password on Steam Deck)
+
+              # Unlock PC for Steam Deck (opt-in).
               # pkill -USR1 hyprlock || true
 
-              # Idempotent: if a previous session's undo-cmd never ran (client
-              # dropped, Hyprland restarted), SUNSHINE already exists and a second
-              # create would either fail or spawn a differently-named output that
-              # output_name would then never match.
-              if ! stream_ipc monitors all -j | jq -e '.[] | select(.name == "SUNSHINE")' >/dev/null; then
-                stream_ipc output create headless SUNSHINE
-              fi
+              # Adopt a stale headless SUNSHINE if undo never ran; creating another
+              # output can give it a different name that output_name won't match.
+              backend=$(stream_ipc -j monitors all | stream_backend)
+              case "$backend" in
+                absent) stream_ok output create headless SUNSHINE ;;
+                headless) ;;
+                *) stream_warn "Refusing to adopt non-headless SUNSHINE"; exit 1 ;;
+              esac
 
-              # Bound the polling phase (~10s plus an in-flight bounded IPC).
-              deadline=$((SECONDS + 10))
-              while ! stream_ipc monitors all -j 2>/dev/null | jq -e '.[] | select(.name == "SUNSHINE")' >/dev/null; do
-                if (( SECONDS >= deadline )); then
-                  echo "Timed out waiting for SUNSHINE output to appear" >&2
-                  exit 1
-                fi
-                sleep 0.5
-              done
-
-              # `hyprctl keyword` only targets the legacy config provider. This
-              # setup uses the Lua provider, whose runtime API is `eval` plus the
-              # same `hl.monitor` table used by the declarative config.
-              stream_ipc eval "hl.monitor({
+              # To retry HDR, add `cm = "hdr"` below. HDR on the headless output
+              # segfaulted Hyprland 0.55's aquamarine backend (CHeadlessOutput::commit).
+              # `hyprctl keyword` doesn't work with the Lua provider; use eval.
+              stream_ok eval "hl.monitor({
                 output = \"SUNSHINE\",
+                disabled = false,
                 mode = \"''${width}x''${height}@''${refresh_rate}\",
                 position = \"0x1920\",
                 scale = 1,
               })"
 
-              # Monitor application is asynchronous. Do not let Sunshine start
-              # against the headless output's default 2x scale (which presents a
-              # 1920x1080 mode as a 960x540 logical desktop).
+              # Wait for mode application: headless defaults to scale 2
+              # (1920x1080 presents as 960x540 logical). Recheck after placement.
+              stream_check_monitor() {
+                stream_ipc -j monitors | jq -e \
+                  --argjson w "$width" --argjson h "$height" --argjson r "$refresh_rate" \
+                  --argjson placed "$1" '
+                  any(.[]; .name == "SUNSHINE" and .hardwareDetails.backend == "headless"
+                    and .disabled == false and .dpmsStatus == true and .mirrorOf == "none"
+                    and .width == $w and .height == $h and .scale == 1
+                    and (.refreshRate | type) == "number" and ((.refreshRate - $r) | fabs) < 0.5
+                    and (if $placed then .focused and .activeWorkspace.address == "${stream-ws}"
+                      and .specialWorkspace.address == "" else true end))' >/dev/null
+              }
               deadline=$((SECONDS + 5))
-              while ! stream_ipc monitors all -j 2>/dev/null | jq -e \
-                --argjson width "$width" \
-                --argjson height "$height" \
-                --argjson refresh "$refresh_rate" \
-                '.[] | select(.name == "SUNSHINE" and .width == $width and .height == $height and .scale == 1
-                  and (.refreshRate | type) == "number" and ((.refreshRate - $refresh) | fabs) < 0.5)' \
-                >/dev/null; do
+              while ! stream_check_monitor false; do
                 if (( SECONDS >= deadline )); then
-                  echo "Timed out applying SUNSHINE mode ''${width}x''${height}@''${refresh_rate} at scale 1" >&2
-                  stream_ipc monitors all >&2 || true
+                  stream_warn "Timed out applying SUNSHINE mode ''${width}x''${height}@''${refresh_rate} at scale 1"
                   exit 1
                 fi
                 sleep 0.25
               done
 
-              stream_ipc dispatch 'hl.dsp.workspace.move({ workspace = "name:${stream-ws}", monitor = "SUNSHINE" })'
-              stream_ipc dispatch 'hl.dsp.focus({ workspace = "name:${stream-ws}" })'
+              # Create or move gaming on SUNSHINE before focusing the output.
+              stream_ok eval '
+                local m = assert(hl.get_monitor("SUNSHINE"), "SUNSHINE disappeared")
+                assert(m.hardware_details.backend == "headless" and m.enabled
+                       and not m.is_mirror, "unexpected SUNSHINE output")
+                assert(not m.active_special_workspace, "special workspace visible on SUNSHINE")
+                m:set_workspace("name:${stream-ws}")
+                assert(m.active_workspace and m.active_workspace.addressable_name == "${stream-ws}",
+                       "gaming did not become active on SUNSHINE")
+                hl.dispatch(hl.dsp.focus({monitor = m}))
+              '
+              if ! stream_check_monitor true; then
+                stream_warn "SUNSHINE lost its mode, focus, or dedicated workspace before launch"
+                exit 1
+              fi
               trap - EXIT
             '';
           };
@@ -312,7 +339,7 @@
 
             text = ''
               ${stream-session-shell}
-              ${stream-teardown-shell}
+              ${stream-output-shell}
               # Missing/restarted compositor or absent SUNSHINE is harmless.
               stream_resolve_instance || exit 0
               stream_teardown
@@ -355,21 +382,62 @@
           do = "";
           undo = "${sh} -c \"${lib.getExe kill-script}\"";
         };
-      # Self-contained launcher for the gamescope Big Picture app.
-      # Retain a one-shot fullscreen fallback for gamescope when neither its
-      # own -f nor the compositor's window rule has taken effect after mapping.
-      # This checks actual state instead of assuming a particular Hyprland
-      # version's rule behavior. Polls, fixes, exits — no socket listener.
-      # Idempotent: only acts when fs == 0, so it becomes a no-op the moment the
-      # window rule starts working again.
+      # Sunshine needs the launcher to exit within 5s to treat it as detached.
+      # Gamescope maps in ~12s, so Hyprland's worker polls instead; polling in
+      # the launcher previously ended the session and fired steam-kill mid-startup.
       bigpicture-launch =
         let
-          # No -steamdeck/-steampal: they opt Steam into the steamdeck_stable
-          # client beta, a separate install from the desktop client. Switching
-          # between this app and the regular Steam apps then forced a full
-          # client reinstall on every launch, which steam-kill interrupted when
-          # the session ended, so Big Picture never finished starting.
+          # -steamdeck/-steampal opt into steamdeck_stable, a separate install.
+          # Switching clients forced a reinstall each time, interrupted by steam-kill.
           steam-gamescope = "${lib.getExe gamescope-run} -x -e ${lib.getExe config.programs.steam.package} -steamos3 -gamepadui";
+          stream-gamescope = pkgs.writeShellApplication {
+            name = "sunshine-gamescope";
+            runtimeInputs = [
+              pkgs.coreutils
+              config.programs.hyprland.package
+            ];
+            text = ''
+              ${stream-ipc-shell}
+              # Use the launching compositor's IPC environment; never look up another instance.
+              # The exec chain preserves this PID through to the gamescope toplevel.
+              pid=$$
+              (
+                deadline=$((SECONDS + 20))
+                while (( SECONDS < deadline )); do
+                  kill -0 "$pid" 2>/dev/null || exit 0
+                  if ! ready=$(stream_ipc repl "
+                    local w = hl.get_window('pid:$pid')
+                    return w ~= nil and w.class == 'gamescope' and not w.hidden
+                  "); then
+                    exit 0
+                  fi
+                  if [[ $ready != true ]]; then sleep 0.25; continue; fi
+                  # Let gamescope's own -f take effect before the fallback.
+                  sleep 0.5
+                  stream_ok eval "
+                    local m = assert(hl.get_monitor('SUNSHINE'), 'stream output gone')
+                    local ws = assert(hl.get_workspace('name:${stream-ws}'), 'gaming gone')
+                    assert(m.hardware_details.backend == 'headless' and m.enabled
+                           and not m.is_mirror and not m.active_special_workspace
+                           and ws.monitor == m and m.active_workspace == ws,
+                           'stream workspace no longer presented')
+                    local w = assert(hl.get_window('pid:$pid'), 'stream gamescope gone')
+                    assert(w.class == 'gamescope' and not w.hidden, 'unexpected stream window')
+                    if w.workspace ~= ws then
+                      hl.dispatch(hl.dsp.window.move({window = w, workspace = ws, follow = false}))
+                    end
+                    assert(w.workspace == ws and w.monitor == m, 'gamescope still off-stream')
+                    if w.fullscreen == 0 then
+                      hl.dispatch(hl.dsp.window.fullscreen_state({window = w, internal = 2, client = -1}))
+                    end
+                  "
+                  exit $?
+                done
+                stream_warn "No mapped gamescope for the stream launch PID within 20 seconds"
+              ) &
+              exec ${steam-gamescope}
+            '';
+          };
         in
         pkgs.writeShellApplication {
           name = "bigpicture-launch";
@@ -384,46 +452,28 @@
             ${stream-mode-shell}
             stream_resolve_instance || exit 1
 
-            # exec_cmd inherits the compositor's environment, not Sunshine's.
-            # Forward only validated numeric client mode fields (including the
-            # intentional 3840x2160@60 fallback), never arbitrary environment.
-            stream_ipc dispatch "hl.dsp.exec_cmd(\"${pkgs.coreutils}/bin/env SUNSHINE_CLIENT_WIDTH=$width SUNSHINE_CLIENT_HEIGHT=$height SUNSHINE_CLIENT_FPS=$refresh_rate ${steam-gamescope}\", { workspace = \"name:${stream-ws}\" })"
-
-            # Detach the poll. Sunshine only treats a launcher that exits as a
-            # detached command if it exits within 5s ("App exited gracefully
-            # within 5 seconds of launch."); gamescope's window takes ~12s to
-            # map, so polling in the foreground made Sunshine read the app as
-            # finished, end the session, and fire the steam-kill undo cmd —
-            # killing Steam mid-startup before it ever drew a frame.
-            (
-              deadline=$((SECONDS + 20))
-              while (( SECONDS < deadline )); do
-                # Scope the match to the stream workspace. A bare class match can
-                # pick up a gamescope window stranded by a previous session and
-                # fullscreen that instead of ours. Matched on `.workspace.name`
-                # because named workspaces have negative, unstable ids.
-                addr=$(stream_ipc -j clients \
-                  | jq -r --arg ws ${stream-ws} 'first(.[] | select(.class == "gamescope" and .workspace.name == $ws)) // empty | .address') || { sleep 0.25; continue; }
-                [[ "$addr" =~ ^0x[[:xdigit:]]+$ ]] || { sleep 0.25; continue; }
-
-                # gamescope also fullscreens itself via -f. Let that land first so
-                # we only act if it genuinely did not take.
-                sleep 0.5
-                fs=$(stream_ipc -j clients \
-                  | jq -r --arg a "$addr" 'first(.[] | select(.address == $a)) // empty | .fullscreen') || continue
-
-                if [ "$fs" = "0" ]; then
-                  # Target the mapped window directly without stealing focus;
-                  # explicit internal state is idempotent and client=-1 leaves
-                  # the client's own fullscreen state alone (Hyprland 0.57 API).
-                  stream_ipc dispatch "hl.dsp.window.fullscreen_state({ window = \"address:$addr\", internal = 2, client = -1 })" ||
-                    echo "Warning: could not fullscreen the stream gamescope window" >&2
-                fi
-                break
-              done
-            ) &
+            # Forward only validated client mode values to the compositor-launched worker.
+            stream_ok dispatch "hl.dsp.exec_cmd(
+              'exec ${pkgs.coreutils}/bin/env SUNSHINE_CLIENT_WIDTH=$width SUNSHINE_CLIENT_HEIGHT=$height SUNSHINE_CLIENT_FPS=$refresh_rate ${lib.getExe stream-gamescope}',
+              {workspace = 'name:${stream-ws}'})"
           '';
         };
+      hypr-dispatch = pkgs.writeShellApplication {
+        name = "sunshine-hypr-dispatch";
+        runtimeInputs = [
+          pkgs.coreutils
+          config.programs.hyprland.package
+          hyprctl-instance
+        ];
+        text = ''
+          ${stream-session-shell}
+          stream_resolve_instance
+          stream_ok dispatch "$1"
+        '';
+      };
+      # Dispatch takes a Lua expression; exec_cmd's second argument holds exec rules.
+      hypr-exec =
+        cmd: "${lib.getExe hypr-dispatch} \"hl.dsp.exec_cmd('${cmd}', {workspace = 'name:${stream-ws}'})\"";
     in
     {
       environment.systemPackages = [
@@ -555,8 +605,7 @@
             {
               name = "Steam (Big Picture)";
               # args poached from https://gitlab.com/evlaV/jupiter-PKGBUILD/-/blob/master/gamescope/steam-launcher?ref_type=heads
-              # bigpicture-launch forwards the client mode and retains an
-              # idempotent fullscreen fallback for the mapped gamescope window.
+              # The worker corrects placement and fullscreen for this launch PID.
               cmd = lib.getExe bigpicture-launch;
               prep-cmd = [
                 prep
