@@ -7,7 +7,10 @@ description: Deliver an existing artifact as a Telegram attachment to Finn's ver
 
 Workflow verified on OpenClaw 2026.12.3. A path in chat is not an attachment.
 
-1. **Resolve the route.** Run `openclaw sessions --agent main --limit 15 --json`. Match Finn's independently verified Telegram recipient to the exact `agent:main:telegram:direct:<chat-id>` key. Session recency or a display name is not verification. Use the same verified OpenClaw profile throughout. A session key does not identify the Telegram bot account; if the recipient, account, or session is missing or ambiguous, ask before sending. Keep IDs out of reusable files.
+1. **Resolve the route.** On Finn's default OpenClaw profile (`openclaw config file` resolves to `~/.openclaw/openclaw.json`), read the pinned recipient from `~/.openclaw/artifact-handoff-telegram-chat-id`. It contains one positive decimal chat ID for the profile's sole Telegram account. Match it to the exact `agent:main:telegram:direct:<chat-id>` key in `openclaw sessions --agent main --limit all --json`. If the pin, profile, account, and session match, proceed without asking Finn again. Ignore other sessions; never substitute one for the pin.
+
+   For an unpinned route, Finn can identify his chat without pasting an ID: if the full session list has exactly one matching private Telegram session and the profile has one Telegram account, accept his explicit confirmation that the sole private chat is his. Use the ID already in the session key. To save it for future handoffs, pin it in the local file above with mode `0600` only if Finn asks and the default profile and sole account match. Keep IDs out of the repo. If a pin is malformed or no longer matches, or the account or recipient is ambiguous, stop before sending and ask which route to use.
+
 2. **Stage.** Check that the requested artifact is a readable regular file. Copy it under main's configured workspace (`~/.openclaw/workspace` on Finn's machine), using `mktemp -d "$workspace/.artifact-handoff.XXXXXXXX"` for a fresh `0700` directory. Preserve the basename, restrict the copy to `0600`, and leave the original alone. Use the staged absolute path; `/tmp/opencode` can be rejected with `LocalMediaAccessError`. Stop if staging fails.
 3. **Upload once.** Use a short caption and pass each value as a quoted argument, never as executable shell text.
 
