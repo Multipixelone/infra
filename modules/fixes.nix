@@ -15,6 +15,15 @@
           fastmcp-slim = pyPrev.fastmcp-slim.override {
             mcp = pyFinal.mcp_1;
           };
+          # Flask-WTF 1.3.0 works with WTForms 3.2; backport nixpkgs' removal of the broken flag.
+          # https://github.com/NixOS/nixpkgs/commit/e97134b5f19afba4780b5c0f6c64e6c69ddf30d8
+          flask-wtf =
+            if pyPrev.flask-wtf.version == "1.3.0" && (pyPrev.flask-wtf.meta.broken or false) then
+              pyPrev.flask-wtf.overridePythonAttrs (old: {
+                meta = removeAttrs old.meta [ "broken" ];
+              })
+            else
+              pyPrev.flask-wtf;
           urllib3-future = pyPrev.urllib3-future.overridePythonAttrs { doCheck = false; };
           niquests = pyPrev.niquests.overridePythonAttrs (old: {
             disabledTests = (old.disabledTests or [ ]) ++ [ "test_use_proxy_from_environment" ];
