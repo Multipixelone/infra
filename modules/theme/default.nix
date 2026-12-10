@@ -12,7 +12,7 @@
         hyprpaper.enable = false;
         hyprland.enable = false;
         hyprlock.enable = false;
-        kde.enable = false;
+        kde.enable = lib.mkDefault false;
         gtk.enable = false;
         mako.enable = false;
         spicetify.enable = false;
@@ -34,6 +34,7 @@
     gui =
       { pkgs, ... }:
       {
+        stylix.targets.kde.enable = true;
         gtk = {
           enable = true;
           iconTheme = lib.mkForce {
@@ -58,14 +59,17 @@
         };
         qt = {
           enable = true;
-          platformTheme.name = lib.mkForce "kvantum";
+          # Plasma platform theme reads the Stylix kde target's kdeglobals
+          # (colour scheme, fonts, icons) for KDE apps such as Dolphin;
+          # widgets still draw with Kvantum via QT_STYLE_OVERRIDE.
+          platformTheme.name = lib.mkForce "kde";
           style.name = lib.mkForce "kvantum";
         };
         home.packages = with pkgs; [
           qt5.qttools
           qt6Packages.qtstyleplugin-kvantum
           libsForQt5.qtstyleplugin-kvantum
-          libsForQt5.qt5ct
+          kdePackages.plasma-integration.qt5
         ];
       };
   };

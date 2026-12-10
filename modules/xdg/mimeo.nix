@@ -70,7 +70,6 @@
           "audio/wav" = [ "izotope-rx-10.desktop" ];
           "audio/x-wav" = [ "izotope-rx-10.desktop" ];
           "x-scheme-handler/chrome" = [ "chromium-browser" ];
-          "inode/directory" = [ "yazi" ];
           "x-scheme-handler/nxm" = [ "modorganizer2-nxm-handler.desktop" ];
         }
         // image
@@ -99,9 +98,7 @@
       };
       home.packages = [
         pkgs.mimeo
-        pkgs.nemo
         pkgs.loupe
-        pkgs.kdePackages.ark
         xdg-mimeo
       ];
     };

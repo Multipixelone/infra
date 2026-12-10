@@ -162,12 +162,6 @@
               }
               {
                 _args = [
-                  "QT_QPA_PLATFORMTHEME"
-                  "qt5ct"
-                ];
-              }
-              {
-                _args = [
                   "XCURSOR_SIZE"
                   (toString cursor.size)
                 ];

@@ -131,8 +131,12 @@
           match.class = "^(nm-applet)$";
           float = true;
         }
+        # Dolphin transient dialogs (copy progress, properties, conflicts)
         {
-          match.class = "^(foot-files)$";
+          match = {
+            class = "^(org.kde.dolphin)$";
+            title = "^(Progress Dialog|Copying|Moving|Deleting|Properties|File Already Exists|Folder Already Exists|Create New).*$";
+          };
           float = true;
         }
         ## app specific rules
