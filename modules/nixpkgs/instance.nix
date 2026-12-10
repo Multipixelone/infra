@@ -17,8 +17,8 @@
         default = [ ];
       };
       packageOverrides = lib.mkOption {
-        type = with lib.types; either attrs (functionTo attrs);
-        default = { };
+        type = lib.types.functionTo lib.types.attrs;
+        default = _: { };
       };
       allowInsecurePredicate = lib.mkOption {
         type = lib.types.functionTo lib.types.bool;
