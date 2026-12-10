@@ -17,6 +17,12 @@
     {
       imports = [ wlib.wrapperModules.noctalia-shell ];
       package = inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      # Noctalia v5 runs Terminal=true launcher entries and runInTerminal as
+      # `$TERMINAL -e sh -lc CMD` (src/system/terminal_launch.cpp); the value
+      # must be a bare executable. footclient attaches to the HM foot server.
+      env.TERMINAL = "${
+        withSystem pkgs.stdenv.hostPlatform.system (psArgs: psArgs.config.packages.foot)
+      }/bin/footclient";
       settings = {
         bar = {
           barType = "floating";
