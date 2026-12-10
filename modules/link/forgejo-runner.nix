@@ -192,6 +192,14 @@ in
 
       systemd.services."forgejo-runner-link" = lib.mkIf hasRunnerSecret {
         onFailure = [ "notify-telegram@%n.service" ];
+        # Resolution goes through the local blocky on [::1]:53. Without this
+        # ordering, an activation that restarts both units starts the runner
+        # first and its Declare call dies on a refused DNS lookup.
+        after = [
+          "blocky.service"
+          "nss-lookup.target"
+        ];
+        wants = [ "nss-lookup.target" ];
         # DynamicUser has no home, so systemd resolves $HOME to `/`. Anything
         # a job writes under it then lands in the read-only root: the first
         # symptom was webfactory/ssh-agent doing `mkdir ~/.ssh` and dying with
