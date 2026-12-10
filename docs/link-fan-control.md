@@ -21,9 +21,11 @@ confirmed. Chip model numbers are not always their raw device IDs. The inspectio
 environment had no `/dev/port`; existing hwmon entries and boot logs did not
 identify the Super I/O chips.
 
-Link uses the out-of-tree driver from
+Link uses nixpkgs' out-of-tree driver, currently from
 [commit c567739](https://github.com/frankcrawford/it87/commit/c567739c639533177abd66894a6a8d561337285f),
-with Gigabyte manual-control fixes, built against link's configured zen kernel.
+with Gigabyte manual-control fixes, built against Link's configured Zen kernel.
+The stock Zen 7.3.7 module still lacks the `mmio` parameter. Link sets
+`CONFIG_SENSORS_IT87=n` so the two drivers do not install the same module path.
 The exact module configuration is `options it87 mmio=1`: keep upstream's
 DMI/SIV-gated MMIO workarounds enabled. No `force_id`, `fix_pwm_polarity`,
 `update_vbat`, or additional resource-conflict override is set. The existing
