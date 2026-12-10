@@ -226,17 +226,6 @@ url = "github:natsukium/mcp-servers-nix"
 group = "ai-tooling"
 follows = { "nixpkgs" = "nixpkgs" }
 
-[inputs.millennium]
-url = "github:SteamClientHomebrew/Millennium"
-dir = "packages/nix"
-group = "steam-integrations"
-follows = { "millennium-src" = "millennium-src" }
-
-[inputs.millennium-src]
-url = "github:SteamClientHomebrew/Millennium"
-type = "fetch"
-group = "steam-integrations"
-
 [inputs.monocle]
 url = "github:Multipixelone/monocle/nix-build"
 group = "zellij-plugins"

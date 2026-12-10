@@ -44,8 +44,6 @@
     "mac-app-util": "github:hraban/mac-app-util",
     "make-shell": "github:nicknovitski/make-shell",
     "mcp-servers-nix": "github:natsukium/mcp-servers-nix",
-    "millennium": "github:SteamClientHomebrew/Millennium",
-    "millennium-src": "github:SteamClientHomebrew/Millennium",
     "monocle": "github:Multipixelone/monocle/nix-build",
     "musnix": "github:musnix/musnix",
     "nextmeeting": "github:Multipixelone/nextmeeting/reformat",
@@ -518,28 +516,6 @@
     "rev": "e3cf47b8dcf447ea695f637e575f231f310254d6",
     "narHash": "sha256-04RanyoM1b43wqOoWeXHVEoOFkBxe7NaDkCc99A1a5o=",
     "lastModified": 1796482991,
-    "public": true
-  },
-  "millennium": {
-    "type": "github",
-    "owner": "SteamClientHomebrew",
-    "repo": "Millennium",
-    "rev": "3b3702aa4838a22dbf7277dbd535d40499f26e4a",
-    "narHash": "sha256-BPZeT1hnHARhoEQwkUjW6WCUC4c7A7tE3Zrh9z76EeQ=",
-    "lastModified": 1795299394,
-    "public": true
-  },
-  "millennium-src": {
-    "type": "github",
-    "owner": "SteamClientHomebrew",
-    "repo": "Millennium",
-    "rev": "3b3702aa4838a22dbf7277dbd535d40499f26e4a",
-    "narHash": "sha256-BPZeT1hnHARhoEQwkUjW6WCUC4c7A7tE3Zrh9z76EeQ=",
-    "lastModified": 1795299394,
-    "archive": {
-      "hash": "sha256-Lh6831Vx72hzQ2ZEQBtJmNjXh9ajed6IiAUQf/V8Dak=",
-      "outHash": "sha256-7ZQi0fHvmeNkq3+f2+OMbgHO62qU9D5KMyHP9JpGUN8="
-    },
     "public": true
   },
   "monocle": {
