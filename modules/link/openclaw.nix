@@ -92,7 +92,7 @@ in
       # --- OpenClaw gateway ---------------------------------------------------
       # Keep the npm bootstrap pinned: a bare package name resolves to `latest`
       # and would silently replace the compatible gateway on a failed check.
-      openclawVersion = "2026.12.3";
+      openclawVersion = "2026.12.9-beta.2";
       openclawNpmSpec = "openclaw@${openclawVersion}";
       openclawPrefix = "/home/tunnel/.npm-global";
       openclawBin = "${openclawPrefix}/bin/openclaw";
