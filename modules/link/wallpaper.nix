@@ -12,62 +12,19 @@ let
   };
 in
 {
-  configurations.nixos.link.module =
-    { pkgs, config, ... }:
-    let
-      set-wallpaper = pkgs.writeShellApplication {
-        name = "set-wallpaper";
-        runtimeInputs = [
-          pkgs.awww
-          pkgs.socat
-          pkgs.jq
-          config.programs.hyprland.package
-        ];
-        text = ''
-          # Wait for awww daemon to be ready
-          until awww query &>/dev/null; do sleep 0.5; done
-
-          # Set wallpapers on known monitors (|| true so a missing output doesn't abort)
-          awww img --outputs DP-1 "${main}" || true
-          awww img --outputs DP-3 "${side}" || true
-
-          # Resolve the active Hyprland socket
-          XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-          sig=$(hyprctl instances -j | jq -r 'sort_by(.time) | last | .instance')
-          socket="$XDG_RUNTIME_DIR/hypr/$sig/.socket2.sock"
-
-          # Watch for new monitors and apply the default wallpaper
-          socat -u "UNIX-CONNECT:$socket" - | while IFS= read -r line; do
-            case "$line" in
-              monitoradded*)
-                monitor="''${line#monitoradded>>}"
-                awww img --outputs "$monitor" "${main}"
-                ;;
-            esac
-          done
-        '';
-      };
-    in
-    {
-      home-manager.users.tunnel =
-        { lib, ... }:
-        {
-          systemd.user.services.wallpaper = {
-            Unit = {
-              Description = "Set wallpaper on all monitors and watch for new ones";
-              After = [
-                "awww.service"
-                "graphical-session.target"
-              ];
-              PartOf = [ "graphical-session.target" ];
-            };
-            Service = {
-              ExecStart = lib.getExe set-wallpaper;
-              Restart = "on-failure";
-              RestartSec = "3s";
-            };
-            Install.WantedBy = [ "graphical-session.target" ];
-          };
+  # Noctalia draws the wallpaper. `default.path` covers every output without
+  # an entry under `monitors`, so hotplugged outputs (e.g. Sunshine's virtual
+  # display) get the main wallpaper. Picking one in the Noctalia UI writes
+  # ~/.local/state/noctalia/settings.toml, which overrides these.
+  configurations.nixos.link.module = {
+    home-manager.users.tunnel =
+      { lib, ... }:
+      {
+        services.awww.enable = lib.mkForce false;
+        programs.noctalia.settings.wallpaper = {
+          default.path = "${main}";
+          monitors.DP-3.path = "${side}";
         };
-    };
+      };
+  };
 }
