@@ -470,7 +470,11 @@ in
                     git config user.email "${owner.email}"
                     git diff --name-only -z -- "''${paths[@]}" > "$RUNNER_TEMP/infra-update-paths"
                     git add -- "''${paths[@]}"
-                    git diff --cached --name-only -z | cmp - "$RUNNER_TEMP/infra-update-paths"
+                    # sha256sum, not cmp: diffutils is not on the runner PATH.
+                    if [ "$(git diff --cached --name-only -z | sha256sum)" != "$(sha256sum < "$RUNNER_TEMP/infra-update-paths")" ]; then
+                      echo "Staged paths differ from generated paths; refusing to commit." >&2
+                      exit 1
+                    fi
                     git commit -m "chore(deps): update tack pins and firefox addons"
                   fi
 
