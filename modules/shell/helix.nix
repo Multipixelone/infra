@@ -423,6 +423,24 @@
           };
         };
         stylix.targets.helix.enable = false;
+        # mimeApps is Linux-only (HM asserts platform); base also feeds darwin.
+        xdg.mimeApps.defaultApplications = lib.mkIf pkgs.stdenv.hostPlatform.isLinux (
+          lib.genAttrs [
+            "text/plain"
+            "text/markdown"
+            "text/x-python"
+            "text/x-nix"
+            "text/x-shellscript"
+            "text/rust"
+            "text/x-csrc"
+            "text/x-chdr"
+            "text/x-c++src"
+            "text/x-lua"
+            "text/x-log"
+            "application/yaml"
+            "application/toml"
+          ] (_: [ "Helix.desktop" ])
+        );
         programs.helix = {
           enable = true;
           package = withSystem pkgs.stdenv.hostPlatform.system (psArgs: psArgs.config.packages.helix);

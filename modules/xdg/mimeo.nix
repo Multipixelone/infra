@@ -14,79 +14,24 @@
           cp ${pkgs.mimeo}/bin/mimeo $out/bin/xdg-open
         '';
       });
-      # taken from fufexan https://github.com/fufexan/dotfiles/blob/f3723f5e0982d7275cdf6264bc3dcde48bf9a53c/home/terminal/programs/xdg.nix
-      browser = [ "firefox" ];
-      imageViewer = [ "org.gnome.Loupe" ];
-      videoPlayer = [ "vlc" ];
-      audioPlayer = [ "vlc" ];
-      xdgAssociations =
-        type: program: list:
-        builtins.listToAttrs (
-          map (e: {
-            name = "${type}/${e}";
-            value = program;
-          }) list
-        );
-
-      image = xdgAssociations "image" imageViewer [
-        "png"
-        "svg"
-        "jpeg"
-        "gif"
-      ];
-      video = xdgAssociations "video" videoPlayer [
-        "mp4"
-        "avi"
-        "mkv"
-      ];
-      audio = xdgAssociations "audio" audioPlayer [
-        "mp3"
-        "flac"
-        "aac"
-      ];
-      browserTypes =
-        (xdgAssociations "application" browser [
-          "json"
-          "x-extension-htm"
-          "x-extension-html"
-          "x-extension-shtml"
-          "x-extension-xht"
-          "x-extension-xhtml"
-        ])
-        // (xdgAssociations "x-scheme-handler" browser [
-          "about"
-          "ftp"
-          "http"
-          "https"
-          "unknown"
-        ]);
-
-      # XDG MIME types
-      associations = builtins.mapAttrs (_: v: (map (e: "${e}.desktop") v)) (
-        {
-          "application/pdf" = [ "org.pwmt.zathura-pdf-mupdf" ];
-          "text/html" = browser;
-          "text/plain" = [ "Helix" ];
-          "audio/wav" = [ "izotope-rx-10.desktop" ];
-          "audio/x-wav" = [ "izotope-rx-10.desktop" ];
-          "x-scheme-handler/chrome" = [ "chromium-browser" ];
-          "x-scheme-handler/nxm" = [ "modorganizer2-nxm-handler.desktop" ];
-        }
-        // image
-        // video
-        // audio
-        // browserTypes
-      );
     in
     {
+      # MIME defaults live with the module that installs each app (one module
+      # per MIME type: HM concatenates list values across modules). Values are
+      # full desktop-file IDs. Only the generic image viewer is owned here.
       xdg = {
         enable = true;
         cacheHome = config.home.homeDirectory + "/.local/cache";
 
         mimeApps = {
           enable = true;
-          defaultApplications = associations;
+          # Only claim formats Loupe declares; leave project files to editors.
+          defaultApplicationPackages = [ pkgs.loupe ];
         };
+
+        # Terminal=true desktop entries (yazi, Helix) need a terminal when
+        # opened via xdg-open/mimeo outside a tty. Mimeo reads only line one.
+        configFile."mimeo/default_arguments.txt".text = "--term 'footclient -e'";
 
         userDirs = {
           enable = true;

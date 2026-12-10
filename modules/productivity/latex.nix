@@ -35,6 +35,11 @@
         texliveBasic
         latexrun-wrapped
       ];
+      xdg.mimeApps.defaultApplications = {
+        "application/pdf" = [ "org.pwmt.zathura-pdf-mupdf.desktop" ];
+        "image/vnd.djvu" = [ "org.pwmt.zathura-djvu.desktop" ];
+        "image/vnd.djvu+multipage" = [ "org.pwmt.zathura-djvu.desktop" ];
+      };
       programs.zathura = {
 
         enable = true;

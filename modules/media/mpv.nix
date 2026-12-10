@@ -273,6 +273,13 @@
     {
       home.file.".mozilla/native-messaging-hosts/ff2mpv.json".source =
         "${pkgs.ff2mpv}/lib/mozilla/native-messaging-hosts/ff2mpv.json";
+      # Globs expand against shared-mime-info; exact keys owned by other
+      # modules (iZotope in yabridge.nix) take precedence.
+      xdg.mimeApps.defaultApplications = {
+        "video/*" = [ "mpv.desktop" ];
+        "audio/*" = [ "mpv.desktop" ];
+        "application/ogg" = [ "mpv.desktop" ];
+      };
       programs.mpv = {
         enable = true;
         # package = pkgs.wrapMpv (pkgs.mpv-unwrapped.override {}) {youtubeSupport = true;};

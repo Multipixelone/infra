@@ -24,6 +24,7 @@ in
     in
     {
       home.packages = [ pkgs.calibre ];
+      xdg.mimeApps.defaultApplications."application/epub+zip" = [ "calibre-ebook-viewer.desktop" ];
       home.activation.installCalibrePlugins = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         plugin_hash="${pluginPkgs.acsm-calibre-plugin}${pluginPkgs.dedrm-plugin}"
         marker="$HOME/.config/calibre/.plugins-installed-hash"
