@@ -26,7 +26,11 @@ let
     export WINEESYNC=1
     export WINEPREFIX="${location}"
     export PROTONPATH="${proton}"
-    export WINEDLLOVERRIDES="${lib.strings.concatStringsSep "," wineDllOverrides}"
+    # Append wrapper overrides to inherited ones (e.g. winemenubuilder.exe=d
+    # from the session); Wine separates override groups with ";".
+    ${lib.optionalString (wineDllOverrides != [ ])
+      "export WINEDLLOVERRIDES=\"\${WINEDLLOVERRIDES:+\${WINEDLLOVERRIDES};}${lib.strings.concatStringsSep ";" wineDllOverrides}\""
+    }
     # ID for umu, not used for now
     export GAMEID="umu-2172010"
     export STORE="none"

@@ -30,7 +30,11 @@ let
     export GAME_PATH="${exe}"
     export PROTONPATH="${proton}"
     export PROTON_VERB="runinprefix"
-    export WINEDLLOVERRIDES="${lib.strings.concatStringsSep "," wineDllOverrides}"
+    # Append wrapper overrides to inherited ones (e.g. winemenubuilder.exe=d
+    # from the session); Wine separates override groups with ";".
+    ${lib.optionalString (wineDllOverrides != [ ])
+      "export WINEDLLOVERRIDES=\"\${WINEDLLOVERRIDES:+\${WINEDLLOVERRIDES};}${lib.strings.concatStringsSep ";" wineDllOverrides}\""
+    }
     # ID for umu, not used for now
     export GAMEID="umu-cities-skylines-ii"
     export STORE="none"

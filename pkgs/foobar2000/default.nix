@@ -37,7 +37,11 @@ let
     export WINEFSYNC=1
     export WINEESYNC=1
     export WINEPREFIX="${location}"
-    export WINEDLLOVERRIDES="${lib.strings.concatStringsSep "," wineDllOverrides}"
+    # Append wrapper overrides to inherited ones (e.g. winemenubuilder.exe=d
+    # from the session); Wine separates override groups with ";".
+    ${lib.optionalString (wineDllOverrides != [ ])
+      "export WINEDLLOVERRIDES=\"\${WINEDLLOVERRIDES:+\${WINEDLLOVERRIDES};}${lib.strings.concatStringsSep ";" wineDllOverrides}\""
+    }
     # Nvidia tweaks
     export WINE_HIDE_NVIDIA_GPU=1
     export __GL_SHADER_DISK_CACHE=${if enableGlCache then "1" else "0"}
