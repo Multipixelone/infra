@@ -174,6 +174,9 @@ in
         LOG_LEVEL = "WARNING";
         DERIVER_MODEL_CONFIG = builtins.toJSON llm;
         SUMMARY_MODEL_CONFIG = builtins.toJSON llm;
+        # Summarize sooner than the 20/60 defaults so short sessions get one.
+        SUMMARY_MESSAGES_PER_SHORT_SUMMARY = "12";
+        SUMMARY_MESSAGES_PER_LONG_SUMMARY = "30";
         DIALECTIC_LEVELS = builtins.toJSON dialecticLevels;
         ORGANIZER_MODEL_CONFIG = builtins.toJSON llm;
         DREAM_DEDUCTION_MODEL_CONFIG = builtins.toJSON llm;
