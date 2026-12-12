@@ -70,6 +70,7 @@ in
         "visual-studio-code"
         "docker-desktop"
         "claude"
+        "hermes-desktop"
         # Google Antigravity — agentic IDE + its terminal agent
         "antigravity-ide"
         "antigravity-cli"
