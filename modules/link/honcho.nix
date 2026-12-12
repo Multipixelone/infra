@@ -8,6 +8,13 @@ let
   uid = 30775;
   id = toString uid;
   image = "ghcr.io/plastic-labs/honcho:v3.8.0@sha256:4ceff9c31676929e13bd88b880b5244c7d396e52b08a39147bc427126340d609";
+  # Client credentials: home-manager agenix (tunnel identity), never the host.
+  # OpenCode gets the workspace-scoped JWT; the CLI the shared dashboard admin
+  # JWT, which stays absent (CLI fails closed) until the secrets pin carries it.
+  clientUrl = "https://honcho.nyc.finnrut.is";
+  clientWorkspace = "personal";
+  opencodeJwtFile = "${inputs.secrets}/honcho/clients/opencode.jwt.age";
+  adminJwtFile = "${inputs.secrets}/honcho/admin.jwt.age";
   embeddingModel = "qwen3-embedding:4b";
   # Supervised preload only; `ollama pull` follows a mutable tag. The startup
   # and API health probes check the actual manifest digest in the local store.
@@ -17,6 +24,52 @@ let
   ollamaUrl = "http://127.0.0.1:11434/v1";
   omniRouteUrl = "http://127.0.0.1:20128/v1";
   dumpDir = "/var/backup/honcho";
+
+  # HM module for Link and Hylia. @honcho-ai/opencode-honcho 0.3.0 resolves
+  # HONCHO_API_KEY first, then HONCHO_BASE_URL/HONCHO_WORKSPACE/
+  # HONCHO_PEER_NAME/HONCHO_AI_PEER over hosts.opencode. Read the workspace JWT
+  # at launch into the OpenCode process (its children inherit it); never into
+  # config or the shell. Fails closed without a well-formed token.
+  opencodeHoncho =
+    hm@{ pkgs, ... }:
+    let
+      hasOpencodeJwt = builtins.pathExists opencodeJwtFile;
+      tokenPath = hm.config.age.secrets.honcho-opencode-jwt.path;
+      opencodeWithHoncho = pkgs.symlinkJoin {
+        pname = "opencode";
+        inherit (pkgs.opencode) version meta;
+        passthru = pkgs.opencode.passthru or { };
+        paths = [ pkgs.opencode ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        postBuild = ''
+          wrapProgram $out/bin/opencode \
+            --set HONCHO_BASE_URL ${clientUrl} \
+            --set HONCHO_WORKSPACE ${clientWorkspace} \
+            --set HONCHO_PEER_NAME tunnel \
+            --set HONCHO_AI_PEER opencode \
+            --run ${lib.escapeShellArg ''
+              # Never pass an inherited (possibly admin) key through.
+              unset HONCHO_API_KEY
+              honcho_jwt=
+              if [ -r ${tokenPath} ]; then
+                IFS= read -r honcho_jwt < ${tokenPath} || true
+              fi
+              if [[ ! "$honcho_jwt" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]; then
+                echo 'opencode: Honcho workspace token missing, unreadable, or malformed; check the agenix user service.' >&2
+                exit 1
+              fi
+              export HONCHO_API_KEY="$honcho_jwt"
+              unset honcho_jwt''}
+        '';
+      };
+    in
+    lib.mkIf hasOpencodeJwt {
+      age.secrets.honcho-opencode-jwt.file = opencodeJwtFile;
+      programs.opencode = {
+        package = lib.mkForce opencodeWithHoncho;
+        settings.plugins = [ "@honcho-ai/opencode-honcho@0.3.0" ];
+      };
+    };
 in
 {
   # PostgreSQL/psql migration script; the repo has no SQL formatter.
@@ -386,5 +439,102 @@ in
       };
       systemd.tmpfiles.rules = [ "d ${dumpDir} 0700 root root -" ];
       infra.backup.srvPaths = [ "${dumpDir}/honcho.dump" ];
+
+      home-manager.users.tunnel =
+        hm@{ pkgs, ... }:
+        let
+          hasAdminJwt = builtins.pathExists adminJwtFile;
+          secretPath = name: hm.config.age.secrets.${name}.path;
+          py = pkgs.python3Packages;
+          # Upstream wheels pinned by PyPI sha256; nixpkgs has neither package.
+          honchoAi = py.buildPythonPackage rec {
+            pname = "honcho_ai";
+            version = "2.11.0";
+            format = "wheel";
+            src = pkgs.fetchurl {
+              url = "https://files.pythonhosted.org/packages/d6/16/c88f61502e5b8478606976592911e2e87ef16688519dc4be1d3d2ad05081/${pname}-${version}-py3-none-any.whl";
+              hash = "sha256-TyjBzz8ej5EZ5guim1Ybj0H1jkjJapVtJdJvudAZnw4=";
+            };
+            dependencies = with py; [
+              httpx
+              pydantic
+              certifi
+            ];
+            pythonImportsCheck = [ "honcho" ];
+          };
+          honchoCli = py.buildPythonApplication rec {
+            pname = "honcho_cli";
+            version = "0.7.0";
+            format = "wheel";
+            src = pkgs.fetchurl {
+              url = "https://files.pythonhosted.org/packages/2d/f2/68c46e4d07e938b5e20f8529491ff7e609a1b30c2377e450cc7c2bdfecd8/${pname}-${version}-py3-none-any.whl";
+              hash = "sha256-gTiXNa4DoYQsFDktMck64+MsL7xLaHKB6S1KSJ923TA=";
+            };
+            dependencies = with py; [
+              certifi
+              click
+              honchoAi
+              httpx
+              questionary
+              rich
+              typer
+            ];
+            pythonImportsCheck = [ "honcho_cli" ];
+          };
+          # Process-only admin credential. honcho-cli 0.7.0: HONCHO_API_KEY beats
+          # any stored OAuth/apiKey; HONCHO_BASE_URL and HONCHO_WORKSPACE_ID are
+          # per-run overrides. A private HONCHO_CONFIG_DIR keeps anything the CLI
+          # writes out of the ~/.honcho file the agent plugins share; commands
+          # that persist the key or touch other agents/local stacks are refused.
+          honchoCliWrapper = pkgs.writeShellApplication {
+            name = "honcho";
+            text = ''
+              token_file=${lib.escapeShellArg (lib.optionalString hasAdminJwt (secretPath "honcho-admin-jwt"))}
+              if [ -z "$token_file" ]; then
+                echo 'honcho: admin token not provisioned (honcho/admin.jwt.age is not in the pinned secrets).' >&2
+                exit 1
+              fi
+              if [ ! -r "$token_file" ]; then
+                echo "honcho: admin token unreadable at $token_file; check the agenix user service." >&2
+                exit 1
+              fi
+              # The root callback takes only flags (--json, -V), so the first
+              # non-flag argument is the command.
+              for arg in "$@"; do
+                case "$arg" in
+                  -*) continue ;;
+                  init | install | start | stop)
+                    echo "honcho: '$arg' is disabled; this wrapper supplies the server and token per run." >&2
+                    exit 2
+                    ;;
+                esac
+                break
+              done
+              HONCHO_API_KEY=
+              IFS= read -r HONCHO_API_KEY <"$token_file" || true
+              if [ -z "$HONCHO_API_KEY" ]; then
+                echo 'honcho: admin token file is empty.' >&2
+                exit 1
+              fi
+              export HONCHO_API_KEY
+              export HONCHO_BASE_URL=${clientUrl}
+              export HONCHO_URL=${clientUrl}
+              export HONCHO_WORKSPACE_ID=${clientWorkspace}
+              export HONCHO_NO_UPDATE_CHECK=1
+              export HONCHO_CONFIG_DIR="''${XDG_STATE_HOME:-$HOME/.local/state}/honcho-cli"
+              exec ${honchoCli}/bin/honcho "$@"
+            '';
+          };
+        in
+        {
+          # Workspace-token OpenCode wrapper, shared with Hylia; admin stays here.
+          imports = [ opencodeHoncho ];
+          age.secrets = lib.optionalAttrs hasAdminJwt { honcho-admin-jwt.file = adminJwtFile; };
+          home.packages = [ honchoCliWrapper ];
+        };
     };
+
+  # Hylia's HM agenix uses the same tunnel identity (/Users/tunnel/.ssh/agenix),
+  # the workspace JWT's only recipient. Workspace token only; no admin CLI.
+  configurations.darwin.hylia.module.home-manager.users.tunnel.imports = [ opencodeHoncho ];
 }
