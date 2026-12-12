@@ -10,11 +10,19 @@ let
 in
 {
   configurations.darwin.hylia.module = {
-    # The complete importable profile contains hylia's private key. Keep it in
-    # the private secrets input and decrypt it into the user's secrets directory.
-    # The guard lets infra and the secrets input be rolled forward independently.
-    home-manager.users.${user}.age.secrets = lib.mkIf (builtins.pathExists encryptedProfile) {
-      "wireguard/hylia-home-vpn.conf".file = encryptedProfile;
+    home-manager.users.${user} = {
+      # The complete importable profile contains hylia's private key. Keep it in
+      # the private secrets input and decrypt it into the user's secrets directory.
+      # The guard lets infra and the secrets input be rolled forward independently.
+      age.secrets = lib.mkIf (builtins.pathExists encryptedProfile) {
+        "wireguard/hylia-home-vpn.conf".file = encryptedProfile;
+      };
+
+      # Hermes installs its CLI in ~/.local/bin. Its installer detects this line
+      # in config.fish and skips trying to modify the Home Manager symlink.
+      programs.fish.shellInit = ''
+        fish_add_path --path --append "$HOME/.local/bin"
+      '';
     };
 
     # Declarative Brewfile via `brew bundle` on activation. Homebrew itself must
