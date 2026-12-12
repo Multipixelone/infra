@@ -388,6 +388,11 @@ in
       networking.firewall = lib.mkIf (lanAddress != null) {
         extraCommands = ''
           iptables -w -N nixos-edge-dns 2>/dev/null || iptables -w -F nixos-edge-dns
+          ${lib.optionalString (config.networking.hostName == "link") ''
+            # Let NixOS's Podman DNS rules handle traffic to podman0's own address.
+            iptables -w -A nixos-edge-dns -p tcp --dport 53 -i podman0 -m addrtype --dst-type LOCAL --limit-iface-in -j RETURN
+            iptables -w -A nixos-edge-dns -p udp --dport 53 -i podman0 -m addrtype --dst-type LOCAL --limit-iface-in -j RETURN
+          ''}
           iptables -w -A nixos-edge-dns -i lo -s 127.0.0.0/8 -j nixos-fw-accept
           ${lib.concatMapStringsSep "\n" (cidr: "iptables -w -A nixos-edge-dns -s ${cidr} -j nixos-fw-accept")
             (

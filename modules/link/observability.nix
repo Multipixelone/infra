@@ -7283,6 +7283,9 @@ in
       networking.firewall = {
         extraCommands = ''
           iptables -w -N nixos-observability 2>/dev/null || iptables -w -F nixos-observability
+          # Let NixOS's Podman DNS rules handle traffic to podman0's own address.
+          iptables -w -A nixos-observability -p tcp --dport 53 -i podman0 -m addrtype --dst-type LOCAL --limit-iface-in -j RETURN
+          iptables -w -A nixos-observability -p udp --dport 53 -i podman0 -m addrtype --dst-type LOCAL --limit-iface-in -j RETURN
           ${firewallLoopbackAccept}
           ${firewallClientAccepts}
           iptables -w -A nixos-observability -j nixos-fw-refuse
