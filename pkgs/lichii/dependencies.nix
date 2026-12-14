@@ -16,6 +16,9 @@ let
     "zstd"
     "opus"
     "zbic"
+    # The Mod Store needs xz's source tree and Lichii's patched libarchive.
+    "xz"
+    "libarchive"
     "reshade"
     "vulkan-headers"
     "vulkan-utility-libraries"
