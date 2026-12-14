@@ -98,7 +98,7 @@ in
       openclawBin = "${openclawPrefix}/bin/openclaw";
       openclawStateDir = "/home/tunnel/.openclaw";
       # Use the packaged sandbox/loader wrapper, not HM's desktop flag wrapper.
-      # Scrub overlays only for browser children; audio keeps its GPU environment.
+      # Keep desktop overrides scoped to each child; Whisper handles Vulkan separately.
       openclawChromium = pkgs.writeShellScriptBin "openclaw-chromium" ''
         unset MANGOHUD MANGOHUD_DLSYM MANGOHUD_CONFIG MANGOHUD_CONFIGFILE
         unset NIXOS_OZONE_WL

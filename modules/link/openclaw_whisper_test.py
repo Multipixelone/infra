@@ -292,6 +292,7 @@ class WrapperTests(unittest.TestCase):
                 self.assertEqual(list(output.parent.iterdir()), [])
                 self.assertEqual(stat.S_IMODE(output.parent.stat().st_mode), 0o700)
                 self.assertEqual(kwargs["env"]["VK_DRIVER_FILES"], str(icd))
+                self.assertIsNone(kwargs["env"].get("MANGOHUD"))
                 if failure == "cli":
                     raise subprocess.CalledProcessError(2, argv)
                 if failure == "timeout":
@@ -300,6 +301,7 @@ class WrapperTests(unittest.TestCase):
                     output.with_suffix(".txt").write_text(text)
 
             with (
+                patch.dict(os.environ, {"MANGOHUD": "1"}),
                 patch.object(whisper, "RADV_ICD", str(icd)),
                 patch.object(whisper.subprocess, "run", side_effect=run),
             ):
@@ -311,6 +313,7 @@ class WrapperTests(unittest.TestCase):
                         whisper.transcribe(source, whisper="whisper", model="model"),
                         text.strip(),
                     )
+                self.assertEqual(os.environ.get("MANGOHUD"), "1")
         self.assertTrue(directories)
         self.assertEqual(len(calls), 1)
         self.assertTrue(all(not path.exists() for path in directories))

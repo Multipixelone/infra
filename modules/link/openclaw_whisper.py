@@ -20,6 +20,8 @@ def transcribe(attachment, *, whisper=WHISPER, model=MODEL):
     if not Path(RADV_ICD).is_file():
         raise ValueError("RADV Vulkan driver manifest is unavailable")
     env = os.environ.copy()
+    # The desktop MangoHud overlay can crash headless Vulkan device creation.
+    env.pop("MANGOHUD", None)
     # Vulkan loader's documented driver override: expose RADV, never llvmpipe.
     env["VK_DRIVER_FILES"] = RADV_ICD
     with tempfile.TemporaryDirectory(prefix="openclaw-whisper-") as directory:
