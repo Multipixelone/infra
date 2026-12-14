@@ -35,6 +35,17 @@
           set -gx __done_allow_nongraphical 1
           set -g __done_exclude '^lazygit' '^hx'
         '';
+        comma-confirm = pkgs.writeShellScript "fish-comma-confirm" ''
+          # Gum renders on stderr. Give it its own screen so even an interrupt
+          # cannot leave its drawing over Fish's editable command line.
+          trap 'printf "\033[?1049l\033[?25h"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          trap 'exit 129' HUP
+          printf '\033[?1049h'
+          ${getExe pkgs.gum} confirm --no-show-help --selected.background=2 \
+            --selected.padding='0 1' --unselected.padding='0 1' "$1" >/dev/null
+        '';
         # pure-config = ''
         #   set pure_enable_single_line_prompt true
         #   set pure_enable_nixdevshell true
@@ -192,23 +203,124 @@
                 end
               '';
             };
+            # Missing commands are offered to comma from the Enter binding below,
+            # before execution, so the original line keeps its status/pipestatus
+            # semantics and history entry. Keep the fallback handler thin: it also
+            # shadows the HM nix-index event handler so a miss isn't looked up twice.
             fish_command_not_found = ''
-              # If you run the command with comma, running the same command
-              # will not prompt for confirmation for the rest of the session
-              if contains $argv[1] $__command_not_found_confirmed_commands
-                or ${getExe pkgs.gum} confirm --no-show-help --selected.background=2 "Run using comma?"
-
-                # Not bothering with capturing the status of the command, just run it again
-                if not contains $argv[1] $__command_not_found_confirmed_commands
-                  set -ga __command_not_found_confirmed_commands $argv[1]
+              __fish_default_command_not_found_handler $argv
+            '';
+            fish_user_key_bindings = ''
+              # Clean up even when Fish couldn't invoke the temporary function
+              # (for example, a failed redirection or argument expansion).
+              function __comma_clear_pending --on-event fish_postexec --on-event fish_posterror --on-event fish_cancel --on-event fish_prompt
+                if set -q __comma_pending
+                  # A hook may have redefined the name; erase only our wrapper.
+                  if test "$(functions -- "$__comma_pending")" = "$__comma_pending_definition"
+                    functions --erase -- "$__comma_pending"
+                  end
+                  set -eg __comma_pending __comma_pending_definition
+                end
+              end
+              bind enter __comma_execute
+            '';
+            __comma_execute = {
+              description = "Execute the command line, offering comma for a missing first command";
+              body = ''
+                set -l line "$(commandline -b)"
+                # Only rewrite a plain, complete, single-line, single-job command
+                # typed at the prompt with the cursor at its end. Anything else
+                # gets the native execute exactly once.
+                if status is-interactive-read
+                  or commandline --paging-mode
+                  or commandline --search-mode
+                  or not commandline --is-valid
+                  or string match -qr '\n' -- "$line"
+                  or test (commandline -C) -ne (string length -- "$line")
+                  or test "$(commandline -j)" != "$line"
+                  or not command -q comma
+                  commandline -f execute
+                  return
                 end
 
-                ${getExe pkgs.comma} -- $argv
-                return 0
-              else
-                __fish_default_command_not_found_handler $argv
-              end
-            '';
+                printf '%s\n' "$line" | read -al --tokenize-raw words
+                set -l cmd $words[1]
+                # Literal command names only: no quotes, variables, globs,
+                # assignments or paths; skip anything fish can already run,
+                # abbreviations, and implicit-cd directories. Pipes are fine,
+                # but ; && || & introduce other jobs. Don't arm the wrapper
+                # for command substitutions, which run before the first stage.
+                if not string match -qr '^[A-Za-z0-9_][A-Za-z0-9_.+-]*$' -- "$cmd"
+                  or string match -q '*(*' -- "$line"
+                  or contains -- ';' $words
+                  or contains -- '&&' $words
+                  or contains -- '||' $words
+                  or contains -- '&' $words
+                  or contains -- "$cmd" _ and argparse begin break builtin case command continue else end eval exec for function if not or read return set status string switch test time while
+                  or type -q -- "$cmd"
+                  or abbr -q -- "$cmd"
+                  or test -d "$cmd"
+                  commandline -f execute
+                  return
+                end
+
+                # Same wrapped comma (with the nix-index database) that runs it.
+                # Output: a header line, then "- attr.output" per candidate;
+                # status 1 means no match.
+                set -l found (command comma --print-packages -- "$cmd" 2>/dev/null)
+                or begin
+                  commandline -f execute
+                  return
+                end
+                set -l candidates (string replace -rf '^- ' "" -- $found)
+                if test (count $candidates) -eq 0
+                  commandline -f execute
+                  return
+                end
+
+                # Approval is per command *and* candidate set, so a changed
+                # resolution prompts again instead of silently running something else.
+                set -l key "$cmd="(string join , -- $candidates)
+                if not contains -- "$key" $__comma_approved
+                  if test "$TERM" = dumb
+                    commandline -f execute
+                    return
+                  end
+                  # Gum clips long lines rather than wrapping them. Keep the
+                  # question separate from the command and package list at narrow widths.
+                  set -l width (math "max(1, $COLUMNS - 2)")
+                  set -l shown (string shorten -m $width -- $candidates[1..3])
+                  if test (count $candidates) -gt 3
+                    set -a shown "+"(math (count $candidates) - 3)" more"
+                  end
+                  set -l title "Run '$cmd' with comma?"
+                  if test (string length -- "$title") -gt $width
+                    set title "$(string join \n -- 'Run with comma?' (string shorten -m $width -- "$cmd"))"
+                  end
+                  set -l question "$(string join \n -- "$title" $shown)"
+                  if not ${comma-confirm} "$question" </dev/tty >/dev/tty 2>&1
+                    commandline -f execute
+                    return
+                  end
+                  set -ga __comma_approved "$key"
+                end
+
+                # Keep the buffer untouched: Fish renders, records and executes
+                # exactly the original line, with its native pipeline and statuses.
+                # Recheck after confirmation in case a hook changed the command.
+                if test "$(commandline -b)" = "$line"; and not type -q -- "$cmd"
+                  function $cmd --inherit-variable cmd
+                    __comma_clear_pending
+                    command comma -- "$cmd" $argv
+                  end
+                  and begin
+                    set -g __comma_pending_definition "$(functions -- "$cmd")"
+                    set -g __comma_pending "$cmd"
+                  end
+                end
+                commandline -f execute
+              '';
+            };
           };
           plugins = [
             {
