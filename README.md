@@ -155,7 +155,7 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 - [`convert-lossyflac`](https://github.com/Multipixelone/infra/blob/main/modules/media/lossyflac.nix) · `nix run github:Multipixelone/infra#convert-lossyflac`
 - `convert-mpc` · `nix run github:Multipixelone/infra#convert-mpc`
 - [`dawarich-home-assistant`](https://github.com/Multipixelone/infra/blob/main/modules/iot/dawarich.nix) — Dawarich integration for Home Assistant · `nix run github:Multipixelone/infra#dawarich-home-assistant`
-- [`foot`](https://github.com/Multipixelone/infra/blob/main/modules/shell/terminal/foot.nix) — Fast, lightweight and minimalistic Wayland terminal emulator · `nix run github:Multipixelone/infra#foot`
+- [`foot`](https://github.com/Multipixelone/infra/blob/main/modules/shell/terminal/foot.nix) — Wayland terminal emulator · `nix run github:Multipixelone/infra#foot`
 - [`forgejo-check-status`](https://github.com/Multipixelone/infra/blob/main/modules/ci/status.nix) — Report each flake check as its own Forgejo commit status from one nix-fast-build run · `nix run github:Multipixelone/infra#forgejo-check-status`
 - `games-acknowledge-unclean` · `nix run github:Multipixelone/infra#games-acknowledge-unclean`
 - `games-axgraves` · `nix run github:Multipixelone/infra#games-axgraves`
@@ -205,7 +205,7 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 - `games-openinv-libraries` · `nix run github:Multipixelone/infra#games-openinv-libraries`
 - `games-paper-result` · `nix run github:Multipixelone/infra#games-paper-result`
 - `games-paper-stop` · `nix run github:Multipixelone/infra#games-paper-stop`
-- `games-paper-survival` — A high performance spigot fork · `nix run github:Multipixelone/infra#games-paper-survival`
+- `games-paper-survival` — Paper Minecraft server (Spigot fork) · `nix run github:Multipixelone/infra#games-paper-survival`
 - `games-placeholderapi` · `nix run github:Multipixelone/infra#games-placeholderapi`
 - `games-prechange` · `nix run github:Multipixelone/infra#games-prechange`
 - `games-prepare` · `nix run github:Multipixelone/infra#games-prepare`
@@ -222,7 +222,7 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 - `games-vault` · `nix run github:Multipixelone/infra#games-vault`
 - `games-veinminer` · `nix run github:Multipixelone/infra#games-veinminer`
 - `games-veinminer-libraries` · `nix run github:Multipixelone/infra#games-veinminer-libraries`
-- `games-velocity` — A modern, next-generation Minecraft server proxy · `nix run github:Multipixelone/infra#games-velocity`
+- `games-velocity` — Minecraft server proxy · `nix run github:Multipixelone/infra#games-velocity`
 - `games-voicechat` · `nix run github:Multipixelone/infra#games-voicechat`
 - `games-voxelsniper` · `nix run github:Multipixelone/infra#games-voxelsniper`
 - `games-worldedit-visualizer` · `nix run github:Multipixelone/infra#games-worldedit-visualizer`
@@ -246,7 +246,7 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 - [`lossywav`](https://github.com/Multipixelone/infra/blob/main/modules/media/lossyflac.nix) — lossy encoder for WAV files · `nix run github:Multipixelone/infra#lossywav`
 - [`moondeck`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/moondeck.nix) — Helper to work with moonlight on a steamdeck · `nix run github:Multipixelone/infra#moondeck`
 - `musepack` — Encoder for the musepack format · `nix run github:Multipixelone/infra#musepack`
-- [`noctalia-shell`](https://github.com/Multipixelone/infra/blob/main/modules/hyprland/noctalia.nix) — A sleek, customizable desktop shell crafted for Wayland. · `nix run github:Multipixelone/infra#noctalia-shell`
+- [`noctalia-shell`](https://github.com/Multipixelone/infra/blob/main/modules/hyprland/noctalia.nix) — Customizable Wayland desktop shell · `nix run github:Multipixelone/infra#noctalia-shell`
 - [`openclaw-music`](https://github.com/Multipixelone/infra/blob/main/modules/link/openclaw-music.nix) · `nix run github:Multipixelone/infra#openclaw-music`
 - [`openclaw-music-streamrip-confinement-probe`](https://github.com/Multipixelone/infra/blob/main/modules/media/streamrip.nix) · `nix run github:Multipixelone/infra#openclaw-music-streamrip-confinement-probe`
 - [`openclaw-music-streamrip-launcher`](https://github.com/Multipixelone/infra/blob/main/modules/media/streamrip.nix) · `nix run github:Multipixelone/infra#openclaw-music-streamrip-launcher`
@@ -258,7 +258,7 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 - [`retroarch-config-diff`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/retroarch-config.nix) — Diff the generated RetroArch configuration against the live one, key by key, without printing credential values · `nix run github:Multipixelone/infra#retroarch-config-diff`
 - [`retroarch-config-import`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/retroarch-config.nix) — Emit the live RetroArch settings as a secret-free Nix attrset for saveSync.retroarch.baseSettings · `nix run github:Multipixelone/infra#retroarch-config-import`
 - [`retroarch-config-scan`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/retroarch-config.nix) — Report which RetroArch settings hold credentials, by key name only, never printing a value · `nix run github:Multipixelone/infra#retroarch-config-scan`
-- [`retroarch-config-snapshot`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/retroarch-config.nix) — Copy the live RetroArch configuration to a timestamped mode-0600 work directory outside git and outside the nix store · `nix run github:Multipixelone/infra#retroarch-config-snapshot`
+- [`retroarch-config-snapshot`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/retroarch-config.nix) — Copy the live RetroArch configuration to a mode-0600 file in a private, timestamped directory outside Git and the Nix store · `nix run github:Multipixelone/infra#retroarch-config-snapshot`
 - [`retroarch-credential-stage`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/bundles.nix) — Decrypt exactly one client's WebDAV credential into a marked file under XDG_RUNTIME_DIR · `nix run github:Multipixelone/infra#retroarch-credential-stage`
 - [`retroarch-save-archive`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/bundles.nix) — Archive and hash every file in the live RetroArch save tree before it is touched · `nix run github:Multipixelone/infra#retroarch-save-archive`
 - [`retroarch-save-plan`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/bundles.nix) — Ordered save-migration plan with every precondition checked against the live host · `nix run github:Multipixelone/infra#retroarch-save-plan`
@@ -270,7 +270,7 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 - [`retroarch-saves-preflight`](https://github.com/Multipixelone/infra/blob/main/modules/link/saves-storage.nix) — Assert the save subvolume and snapshot directory exist as declared · `nix run github:Multipixelone/infra#retroarch-saves-preflight`
 - [`retroarch-saves-promote`](https://github.com/Multipixelone/infra/blob/main/modules/link/saves-storage.nix) — Deliberately reseed the live RetroArch save namespace from a candidate · `nix run github:Multipixelone/infra#retroarch-saves-promote`
 - [`retroarch-saves-quarantine`](https://github.com/Multipixelone/infra/blob/main/modules/link/saves-storage.nix) — Restore a RetroArch save snapshot into the quarantine namespace · `nix run github:Multipixelone/infra#retroarch-saves-quarantine`
-- [`retroarch-saves-secret-scan`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/checks.nix) — Refuses a generated save-sync artifact that names a credential-bearing RetroArch key, carries a non-empty webdav_password, or contains a high-entropy token. · `nix run github:Multipixelone/infra#retroarch-saves-secret-scan`
+- [`retroarch-saves-secret-scan`](https://github.com/Multipixelone/infra/blob/main/modules/gaming/saves/checks.nix) — Reject save-sync artifacts with assignments to RetroArch credential keys, non-empty WebDAV passwords, or high-entropy tokens · `nix run github:Multipixelone/infra#retroarch-saves-secret-scan`
 - [`retroarch-saves-snapshot-select`](https://github.com/Multipixelone/infra/blob/main/modules/link/saves-storage.nix) — Resolve the newest completed read-only RetroArch save snapshot · `nix run github:Multipixelone/infra#retroarch-saves-snapshot-select`
 - [`retroarch-saves-versions`](https://github.com/Multipixelone/infra/blob/main/modules/link/saves-storage.nix) — List retained RetroArch save versions, local snapshots and offsite · `nix run github:Multipixelone/infra#retroarch-saves-versions`
 - [`screenshot-area`](https://github.com/Multipixelone/infra/blob/main/modules/hyprland/screenshot.nix) · `nix run github:Multipixelone/infra#screenshot-area`
@@ -279,7 +279,7 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 - [`service-publication-smoke`](https://github.com/Multipixelone/infra/blob/main/modules/service-publication/opentofu.nix) — Run service publication smoke probes · `nix run github:Multipixelone/infra#service-publication-smoke`
 - [`service-publication-tofu`](https://github.com/Multipixelone/infra/blob/main/modules/service-publication/opentofu.nix) — Run OpenTofu operations for service publication · `nix run github:Multipixelone/infra#service-publication-tofu`
 - [`service-publication-validate`](https://github.com/Multipixelone/infra/blob/main/modules/service-publication/opentofu.nix) — Run focused, provider-safe service publication validation · `nix run github:Multipixelone/infra#service-publication-validate`
-- [`streamrip`](https://github.com/Multipixelone/infra/blob/main/modules/media/streamrip.nix) — Keep the music you pay for. Take your playlists with you. streamrip downloads from Qobuz, Tidal, Deezer, SoundCloud and Spotify, and moves your playlists between Spotify, Tidal and CSV. · `nix run github:Multipixelone/infra#streamrip`
+- [`streamrip`](https://github.com/Multipixelone/infra/blob/main/modules/media/streamrip.nix) — Download music from streaming services and transfer playlists · `nix run github:Multipixelone/infra#streamrip`
 - [`system`](https://github.com/Multipixelone/infra/blob/main/modules/nix/utils.nix) · `nix run github:Multipixelone/infra#system`
 - [`transparent-cursor-theme`](https://github.com/Multipixelone/infra/blob/main/modules/marin/greetd.nix) — Transparent cursor theme for Cage/Wayland sessions · `nix run github:Multipixelone/infra#transparent-cursor-theme`
 - [`upload-script`](https://github.com/Multipixelone/infra/blob/main/modules/shell/0x0.nix) · `nix run github:Multipixelone/infra#upload-script`

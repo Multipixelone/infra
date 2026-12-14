@@ -275,7 +275,8 @@
           # `packages.<name> =` and `wrappers.packages.<name> =` assignments.
           sourceMap =
             let
-              moduleFiles = collectNix ../modules;
+              # This module defines no packages; its documentation can match the source scan.
+              moduleFiles = lib.filter (file: file != "readme.nix") (collectNix ../modules);
               # Quote regex meta-chars present in package names (just `-`, safe as-is in classes; we use literal match).
               # Match `packages.<name> =` or `wrappers.packages.<name> =`.
               dottedPattern =
@@ -308,12 +309,65 @@
             in
             lib.genAttrs names findFor;
 
+          # Document package names without evaluating their derivations.
+          packageDescriptions = {
+            agent-run-long = "Run one command with a bounded lifetime and durable private log";
+            anki-tools = "Build .apkg decks and push cards to a running Anki from a shared cards.json schema";
+            asl-anki = "Generate Anki flashcards for ASL vocabulary from signasl.org";
+            beets-plugins = "Music tagger and library organizer";
+            caldera-headless = "Caldera Music headless Plex-compatible player";
+            dawarich-home-assistant = "Dawarich integration for Home Assistant";
+            foot = "Wayland terminal emulator";
+            forgejo-check-status = "Report each flake check as its own Forgejo commit status from one nix-fast-build run";
+            games-dashboard = "Private game server dashboard with packaged frontend";
+            games-dashboard-dev = "Run the loopback dashboard skeleton with Python reload and Vite HMR";
+            games-lazymc = "Remote wake-up daemon for minecraft servers";
+            games-paper-survival = "Paper Minecraft server (Spigot fork)";
+            games-velocity = "Minecraft server proxy";
+            generate-files = "Generate all automatically generated files for this repository";
+            grafana-alloy = "OpenTelemetry Collector distribution with programmable pipelines";
+            hacs = "Home Assistant Community Store (HACS)";
+            izotope = "iZotope RX audio repair toolkit";
+            libretro-azahar = "Azahar Nintendo 3DS emulator libretro core";
+            lichii = "Experimental Nintendo Switch and Switch 2 emulator";
+            link-prebuild = "Prepare persistent verified Link closures and lease-promote the deploy ref";
+            lossywav = "lossy encoder for WAV files";
+            moondeck = "Helper to work with moonlight on a steamdeck";
+            musepack = "Encoder for the musepack format";
+            noctalia-shell = "Customizable Wayland desktop shell";
+            plexamp-headless = "Headless Plexamp player";
+            pragmata = "Condensed monospace font with programming ligatures";
+            retroarch-bundle-generate = "Generate one client's RetroArch save-sync bundle from the Core policy";
+            retroarch-config-diff = "Diff the generated RetroArch configuration against the live one, key by key, without printing credential values";
+            retroarch-config-import = "Emit the live RetroArch settings as a secret-free Nix attrset for saveSync.retroarch.baseSettings";
+            retroarch-config-scan = "Report which RetroArch settings hold credentials, by key name only, never printing a value";
+            retroarch-config-snapshot = "Copy the live RetroArch configuration to a mode-0600 file in a private, timestamped directory outside Git and the Nix store";
+            retroarch-credential-stage = "Decrypt exactly one client's WebDAV credential into a marked file under XDG_RUNTIME_DIR";
+            retroarch-save-archive = "Archive and hash every file in the live RetroArch save tree before it is touched";
+            retroarch-save-plan = "Ordered save-migration plan with every precondition checked against the live host";
+            retroarch-save-seed = "Seed an empty WebDAV save authority from the selected tree and read every file back";
+            retroarch-save-select = "Classify the live save tree and map core-name sorting onto content-directory sorting";
+            retroarch-saves-blank-scan = "Find save files that read as a never-written cartridge: all 0x00, all 0xFF, or empty";
+            retroarch-saves-export = "Export raw RetroArch saves for migration to a future replacement";
+            retroarch-saves-inspect = "Compare RetroArch save candidates by size and hash only";
+            retroarch-saves-preflight = "Assert the save subvolume and snapshot directory exist as declared";
+            retroarch-saves-promote = "Deliberately reseed the live RetroArch save namespace from a candidate";
+            retroarch-saves-quarantine = "Restore a RetroArch save snapshot into the quarantine namespace";
+            retroarch-saves-secret-scan = "Reject save-sync artifacts with assignments to RetroArch credential keys, non-empty WebDAV passwords, or high-entropy tokens";
+            retroarch-saves-snapshot-select = "Resolve the newest completed read-only RetroArch save snapshot";
+            retroarch-saves-versions = "List retained RetroArch save versions, local snapshots and offsite";
+            service-publication-deploy = "Run the full service publication deploy flow";
+            service-publication-smoke = "Run service publication smoke probes";
+            service-publication-tofu = "Run OpenTofu operations for service publication";
+            service-publication-validate = "Run focused, provider-safe service publication validation";
+            streamrip = "Download music from streaming services and transfer playlists";
+            transparent-cursor-theme = "Transparent cursor theme for Cage/Wayland sessions";
+          };
+
           describe =
             n:
             let
-              pkg = packages.${n};
-              tried = builtins.tryEval (pkg.meta.description or "");
-              desc = if tried.success then tried.value else "";
+              desc = packageDescriptions.${n} or "";
             in
             if desc != "" then " — ${desc}" else "";
 

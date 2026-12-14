@@ -28,7 +28,6 @@
     "flake-root": "github:srid/flake-root",
     "flake-utils": "github:numtide/flake-utils",
     "git-hooks": "github:cachix/git-hooks.nix",
-    "github-gitignore": "github:github/gitignore",
     "helix": "github:spion/helix/textDocument/inlineCompletion",
     "home-manager": "github:nix-community/home-manager/master",
     "hypridle": "github:hyprwm/hypridle",
@@ -36,7 +35,6 @@
     "hyprland-plugins": "github:hyprwm/hyprland-plugins",
     "hyprlock": "github:hyprwm/hyprlock",
     "hyprpaper": "github:hyprwm/hyprpaper",
-    "ignoreBoy": "github:Ookiiboy/ignoreBoy",
     "import-tree": "git+https://github.com/vic/import-tree.git",
     "khinsider": "github:Multipixelone/khinsider/nix-build",
     "lanzaboote": "github:nix-community/lanzaboote/v1.0.0",
@@ -367,19 +365,6 @@
     "lastModified": 1796777749,
     "public": true
   },
-  "github-gitignore": {
-    "type": "github",
-    "owner": "github",
-    "repo": "gitignore",
-    "rev": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303",
-    "narHash": "sha256-Brevg7Pvi1Rk5HIIVK78YRe7bFSDGsQBp4gIcYuP90k=",
-    "lastModified": 1796420994,
-    "archive": {
-      "hash": "sha256-AZK7RkGTye7y9NSTNczq1uEAnWtiM10CSi/0eAKNvaA=",
-      "outHash": "sha256-iAdme7HLPwZm9pfOh7yq8/nOkySLXCbHqQ8WJ0Z4Lu4="
-    },
-    "public": true
-  },
   "helix": {
     "type": "github",
     "owner": "spion",
@@ -441,15 +426,6 @@
     "rev": "c642b4101c01fa735752c3e747b5b41139c1cb17",
     "narHash": "sha256-xDkQhv+Ywr9uwv64NII/y90KmisazUWbwtymKYey0Q0=",
     "lastModified": 1796672922,
-    "public": true
-  },
-  "ignoreBoy": {
-    "type": "github",
-    "owner": "Ookiiboy",
-    "repo": "ignoreBoy",
-    "rev": "7341a4ba4e290fa164005a92f7ab2a5abb253bad",
-    "narHash": "sha256-ataHJ9GIOKE1XetwLl18zKIeM5IyV2VlrlObLNcuY98=",
-    "lastModified": 1750956671,
     "public": true
   },
   "import-tree": {
