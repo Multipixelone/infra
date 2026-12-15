@@ -288,7 +288,7 @@
             (segment "gpu" 0 3 false)
           ];
           nanoleaf = [
-            (segment "nanoleaf" 0 4 false)
+            (segment "nanoleaf" 0 6 false)
           ];
           back-fan = [
             (segment "nzxt-smart-device-v2" 0 9 false)
@@ -324,7 +324,7 @@
             (segment "bedroom" 0 49 false)
           ];
           room-lights = [
-            (segment "nanoleaf" 0 4 true)
+            (segment "nanoleaf" 0 6 true)
             (segment "bedroom" 0 132 true)
           ];
           gpu = [
