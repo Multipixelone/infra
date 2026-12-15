@@ -15,6 +15,7 @@
   configurations.nixos.link.module =
     { config, pkgs, ... }:
     let
+      controllerPython = pkgs.python3.withPackages (ps: [ ps.websockets ]);
       bedroom = pkgs.writeTextDir "bedroom.py" (builtins.readFile ./bedroom.py);
       # Only expose PipeWire to LedFx so saved ALSA indexes can't select a hardware mic.
       alsaConfig = pkgs.writeText "ledfx-alsa.conf" ''
@@ -48,7 +49,7 @@
           Install.WantedBy = [ "ledfx.service" ];
           Service = {
             Environment = [ "PYTHONPATH=${bedroom}" ];
-            ExecStart = "${pkgs.python3}/bin/python3 -B -sP ${./bedroom_controller.py}";
+            ExecStart = "${controllerPython}/bin/python3 -B -sP ${./bedroom_controller.py}";
             Restart = "on-failure";
             RestartSec = 10;
           };

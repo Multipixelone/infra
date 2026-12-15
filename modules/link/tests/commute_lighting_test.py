@@ -6,6 +6,7 @@ Python dependencies on PYTHONPATH. No HA server, real credentials, or devices.
 
 import json
 import os
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -76,6 +77,57 @@ class TransportTest(unittest.TestCase):
             workers[worker]()
 
         return transport, poll
+
+    def test_idle_poll_to_verified_ack(self):
+        with patch.object(
+            sys, "path", [str(Path(__file__).resolve().parents[1]), *sys.path]
+        ):
+            import bedroom_controller as client
+        relay, poll = self.manual_workers(self.publish)
+        wake = {**REQUEST, "at": NOW, "end": NOW + 600}
+        self.now += 30
+        relay.observe(raw(wake))
+        self.now += 1
+        poll("request")
+        room = {
+            "id": client.ROOM,
+            "segments": client.SEGMENTS,
+            "active": True,
+            "streaming": False,
+            "effect": client.NIGHT,
+            "config": {
+                "mapping": "span",
+                "grouping": 1,
+                "center_offset": 0,
+                "rotate": 0,
+                "preview_only": False,
+                "transition_time": 0.4,
+            },
+        }
+        api = Mock(return_value={client.ROOM: room})
+        control = client.Controller(api)
+        with (
+            patch.object(client, "ROOT", self.directory),
+            patch.object(client, "time", side_effect=lambda: self.now),
+            patch.object(client, "sample") as sample,
+        ):
+            self.now += 1
+            control.update(client.read_request(), self.now)
+            poll("ack")
+            self.publish.assert_not_called()
+            room["effect"] = client.DAY
+            self.now += 7
+            sample.return_value = ({1: b"x", 2: b"y", 3: b"z"}, {1, 2, 3})
+            control.update(client.read_request(), self.now)
+            self.now += 1
+            poll("ack")
+            self.publish.assert_called_once_with(
+                {
+                    "state": wake["id"],
+                    "attributes": {"mode": "wake", "observed": NOW + 39},
+                }
+            )
+            self.assertLess(self.now - NOW, 45)
 
     def test_bad_and_stale_samples_cannot_refresh_the_request_file(self):
         relay, poll = self.manual_workers(self.publish)

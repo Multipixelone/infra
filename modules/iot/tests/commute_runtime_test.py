@@ -1120,6 +1120,61 @@ def run_tests(generated, selected=(), excluded=()):
                     runtime.state("switch.fairy_lights_sync_receive"), "on"
                 )
 
+        async def test_bedroom_probe_timing(self):
+            for healthy in (True, False):
+                async with Runtime(generated) as runtime:
+                    await self.window(runtime)
+                    await runtime.set(
+                        "select.fairy_lights_live_override",
+                        "0",
+                        {"options": ["0", "1", "2"]},
+                    )
+                    await runtime.run("commute_alarm_reconcile")
+                    req = self.bedroom_request(runtime)
+                    start = runtime.now
+                    # Worst nominal poll phase: 30s idle + file workers and
+                    # observation. HA reconciles every ten seconds.
+                    for elapsed in (10, 20, 30, 40, 45, 60, 300, 600):
+                        runtime.now = start + timedelta(seconds=elapsed)
+                        await runtime.set(
+                            "sensor.commute_alarm_status",
+                            "idle",
+                            {
+                                "schema": 1,
+                                "observed_at": runtime.now.isoformat(),
+                                "session": None,
+                                "ring": None,
+                            },
+                        )
+                        if healthy and elapsed >= 40:
+                            await runtime.set(
+                                "sensor.bedroom_lighting_ack",
+                                req["id"],
+                                {
+                                    "mode": "wake",
+                                    "observed": runtime.now.timestamp() - 1,
+                                },
+                            )
+                        await runtime.run("commute_alarm_reconcile")
+                        if not healthy and elapsed >= 45:
+                            self.assertEqual(self.owner(runtime)["p"], "held")
+                            self.assertEqual(runtime.calls[-1][2]["transition"], 555)
+                            break
+                        self.assertEqual(
+                            self.owner(runtime)["p"],
+                            "link" if healthy and elapsed >= 40 else "probe",
+                        )
+                        self.assertFalse(runtime.calls)
+                    await runtime.set("input_boolean.commute_alarm_enabled", "off")
+                    await runtime.run("commute_alarm_reconcile")
+                    self.assertEqual(self.owner(runtime)["p"], "released")
+                    self.assertEqual(
+                        runtime.state("select.fairy_lights_live_override"), "0"
+                    )
+                    if healthy:
+                        self.assertFalse(runtime.calls)
+                        self.assertEqual(self.bedroom_request(runtime)["mode"], "day")
+
         async def test_bedroom_finish_and_off(self):
             for stop in (False, True):
                 async with Runtime(generated) as runtime:

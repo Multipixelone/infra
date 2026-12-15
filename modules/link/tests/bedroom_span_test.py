@@ -26,7 +26,6 @@ class IsolationTest(unittest.TestCase):
                 "global_brightness",
                 "/api/devices",
                 "/api/config",
-                "ack.json",
             ):
                 self.assertNotIn(forbidden, text)
 
