@@ -13,6 +13,7 @@
     }:
     let
       alarmTiming = import ../../lib/commute-alarm.nix;
+      bedroomLightingEnabled = config.bedroomLighting.enable or false;
       # Reuse the openclaw binary that modules/link/openclaw.nix installs into
       # tunnel's home via `npm install -g openclaw`. The wrapper adds nodejs to
       # PATH so the binary's `#!/usr/bin/env node` shebang resolves inside the
@@ -103,6 +104,17 @@
         # user owning the PipeWire session at the default runtimeDir).
         alarm.enable = true;
 
+        # Patch only the existing application when lighting is enabled; the
+        # upstream alarm unit already has write access to its user's runtime dir.
+        package = lib.mkIf bedroomLightingEnabled (
+          (pkgs.callPackage "${inputs.commutecompass}/nix/package.nix" { }).overrideAttrs (old: {
+            patches = (old.patches or [ ]) ++ [ ./commute-lighting.patch ];
+            postPatch = (old.postPatch or "") + ''
+              install -m644 ${./commute-lighting-transport.py} src/commutecompass/bedroom_lighting.py
+            '';
+          })
+        );
+
         openclaw = {
           package = openclawPkg;
           # The real chat id is sourced from OPENCLAW_TARGET in tokens.age so
@@ -146,7 +158,10 @@
           # syscall=144), preventing the alarm from starting audio.
           # Re-allow just that syscall, appended after ~@resources.
           # RestrictRealtime=true still rejects realtime scheduling policies.
-          "commutecompass-alarm".serviceConfig.SystemCallFilter = lib.mkAfter [ "sched_setscheduler" ];
+          "commutecompass-alarm".serviceConfig = {
+            SystemCallFilter = lib.mkAfter [ "sched_setscheduler" ];
+            Environment = lib.mkIf bedroomLightingEnabled [ "COMMUTECOMPASS_BEDROOM_LIGHTING=1" ];
+          };
         };
     };
 }
