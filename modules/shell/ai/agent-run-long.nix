@@ -4,10 +4,13 @@
   withSystem,
   ...
 }:
+let
+  supported = system: lib.hasSuffix "-linux" system || lib.hasSuffix "-darwin" system;
+in
 {
   perSystem =
     { pkgs, system, ... }:
-    lib.optionalAttrs (lib.hasSuffix "-linux" system) (
+    lib.optionalAttrs (supported system) (
       let
         agent-run-long = pkgs.callPackage "${rootPath}/pkgs/agent-run-long" { };
       in
@@ -25,7 +28,7 @@
   flake.modules.homeManager.base =
     { pkgs, ... }:
     {
-      home.packages = lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+      home.packages = lib.optionals (supported pkgs.stdenv.hostPlatform.system) [
         (withSystem pkgs.stdenv.hostPlatform.system ({ config, ... }: config.packages.agent-run-long))
       ];
     };

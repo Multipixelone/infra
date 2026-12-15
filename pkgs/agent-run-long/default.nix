@@ -2,11 +2,17 @@
   bash,
   coreutils,
   gnused,
+  lib,
+  python3,
+  stdenv,
   writeShellApplication,
 }:
 writeShellApplication {
   name = "agent-run-long";
-  meta.description = "Run one command with a bounded lifetime and durable private log";
+  meta = {
+    description = "Run one command with a bounded lifetime and durable private log";
+    platforms = lib.platforms.linux ++ lib.platforms.darwin;
+  };
   runtimeInputs = [
     bash
     coreutils
@@ -98,7 +104,8 @@ writeShellApplication {
     [[ -n "$label" ]] || label=run
 
     umask 077
-    base=/tmp/opencode
+    tmp_root="${if stdenv.hostPlatform.isDarwin then "\${TMPDIR:-/tmp}" else "/tmp"}"
+    base="''${tmp_root%/}/opencode"
     uid=$(id -u)
 
     if [[ -L "$base" ]]; then
@@ -195,20 +202,13 @@ writeShellApplication {
       fi
     }
 
-    process_group() {
-      local stat_line remainder pgrp
-
-      [[ -r "/proc/$1/stat" ]] || return 1
-      stat_line=$(< "/proc/$1/stat") || return 1
-      remainder="''${stat_line##*) }"
-      read -r _ _ pgrp _ <<< "$remainder"
-      [[ "$pgrp" =~ ^[0-9]+$ ]] || return 1
-      printf '%s\n' "$pgrp"
-    }
-
     timeout_pid=""
     command_pgid=""
-    caller_pgid=$(process_group "$$") || setup_error 'cannot determine caller process group'
+    # The helper inherits this non-interactive shell's process group. Use its
+    # absolute path so the payload does not get Python on PATH from us.
+    caller_pgid=$(${lib.getExe python3} -I -S -c 'import os; print(os.getpgrp())') \
+      || setup_error 'cannot determine caller process group'
+    [[ "$caller_pgid" =~ ^[0-9]+$ ]] || setup_error 'invalid caller process group'
     command_cleanup_started=0
     interrupted=0
 
@@ -248,8 +248,7 @@ writeShellApplication {
       local grace_started_s=$SECONDS
 
       begin_command_group_cleanup
-      # Check against a deadline rather than five scan+sleep iterations: /proc
-      # scans themselves take measurable time, and must not stretch the fixed
+      # Check against a deadline so polling cannot stretch the fixed
       # five-second grace into a second timeout window.
       while (( SECONDS - grace_started_s < 5 )); do
         command_group_has_members || return 0

@@ -1,12 +1,12 @@
 ---
 name: agent-run-long
-description: Use before executing long builds, tests, or Nix validation on Linux. Provides the canonical agent-run-long invocation, timeout headroom, captured-output behavior, and reporting requirements.
+description: Use before executing long builds, tests, or Nix validation on Linux or Darwin. Provides the canonical agent-run-long invocation, timeout headroom, captured-output behavior, and reporting requirements.
 ---
 
 # `agent-run-long`
 
-Use this skill before executing a long build, test, or Nix validation on Linux.
-`agent-run-long` is a Linux-only, synchronous v1 helper: it is not
+Use this skill before executing a long build, test, or Nix validation on Linux or Darwin.
+`agent-run-long` is a synchronous helper, not
 `systemd-run`, an MCP service, or an asynchronous job API.
 
 ## Invocation
@@ -23,7 +23,8 @@ agent-run-long --label NAME --timeout NUMBER[s|m|h] [--excerpt-lines 0..80] -- C
 
 The helper runs synchronously, gives the command no interactive stdin, and
 captures output rather than live-streaming it. It atomically creates a private
-run directory under `/tmp/opencode` with output and status files.
+run directory with output and status files under `/tmp/opencode` on Linux or
+`${TMPDIR:-/tmp}/opencode` on Darwin. Use the log path the helper prints.
 
 ## Timeouts and wrappers
 
@@ -71,5 +72,5 @@ delegation is unavailable, report that limitation.
 ## Privacy and retention
 
 The private files can still contain secrets. Never upload logs automatically.
-They remain until manually removed or `/tmp` is cleared, so do not rely on them
-for durable storage. The helper makes no FHS assumptions.
+They remain until manually removed or the temporary directory is cleared, so
+do not rely on them for durable storage. The helper makes no FHS assumptions.

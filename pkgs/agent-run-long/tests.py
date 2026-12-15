@@ -27,6 +27,24 @@ RUNNER = os.path.abspath(sys.argv[1])
 # Keep unittest from treating the packaged-program argument as a test name.
 sys.argv[:] = [sys.argv[0]]
 
+IS_DARWIN = sys.platform == "darwin"
+
+
+def expected_base(env: dict[str, str] | None = None) -> Path:
+    """The documented log base: ${TMPDIR:-/tmp}/opencode on Darwin, and the
+    fixed /tmp/opencode on Linux regardless of TMPDIR.
+
+    Compared after realpath because Darwin's /tmp and /var are symlinks into
+    /private, and TMPDIR conventionally carries a trailing slash.
+    """
+    env = os.environ if env is None else env
+    root = (env.get("TMPDIR") or "/tmp") if IS_DARWIN else "/tmp"
+    return Path(os.path.realpath(os.path.join(root, "opencode")))
+
+
+def real(path: Path) -> Path:
+    return Path(os.path.realpath(path))
+
 
 class Result:
     def __init__(self, completed: subprocess.CompletedProcess[bytes], elapsed: float):
@@ -70,17 +88,37 @@ def status_file(run_dir: Path | None) -> Path | None:
     return candidate if candidate.is_file() else None
 
 
+def is_zombie(pid: int) -> bool:
+    """A zombie has no running code left; kill(0) still succeeds on it."""
+    try:
+        remainder = Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1]
+        return remainder.split(maxsplit=1)[0] == "Z"
+    except (FileNotFoundError, IndexError):
+        pass
+    if Path("/proc/self").exists():
+        # Linux: a missing /proc entry means the process already exited, which
+        # kill(0) in the caller reports directly.
+        return False
+    # Darwin has no /proc.  Best-effort ps lookup; if ps is unavailable in the
+    # build sandbox, fall back to kill(0) alone (strictly more conservative).
+    try:
+        state = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+            check=False,
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return state.startswith(b"Z")
+
+
 def pid_gone(pid: int, timeout: float = 4.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        try:
-            remainder = Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1]
-            if remainder.split(maxsplit=1)[0] == "Z":
-                return True
-        except (FileNotFoundError, IndexError):
-            # /proc may be unavailable (or the process may have just exited);
-            # let kill(0) below distinguish that from a live process.
-            pass
+        if is_zombie(pid):
+            return True
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
@@ -104,19 +142,21 @@ class AgentRunLongTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="agent-run-long-test-")
         self.root = Path(self.temp.name)
-        # This is intentionally the production fixed base.  We only remove a
-        # directory named in this invocation's own summary, never scan or clean
-        # other callers' shared /tmp/opencode runs.
-        self.base = Path("/tmp/opencode")
+        # This is intentionally the production base for the inherited
+        # environment.  We only remove a directory named in this invocation's
+        # own summary, never scan or clean other callers' shared runs.
+        self.base = expected_base()
         self.fixture = self.root / "fixtures with spaces"
         self.fixture.mkdir()
         self.created: set[Path] = set()
+        # Shared bases this test may delete its *own emitted* run dirs from.
+        self.bases: set[Path] = {self.base}
 
     def tearDown(self) -> None:
         # The runner is allowed to choose names below our per-test base only.
-        # Remove no /tmp/opencode path unless it was explicitly emitted to us.
+        # Remove no shared-base path unless it was explicitly emitted to us.
         for run_dir in self.created:
-            if run_dir.is_relative_to(self.base):
+            if any(real(run_dir).is_relative_to(base) for base in self.bases):
                 shutil.rmtree(run_dir, ignore_errors=True)
         self.temp.cleanup()
 
@@ -138,6 +178,7 @@ class AgentRunLongTests(unittest.TestCase):
         cwd: Path | None = None,
         outer_timeout: float = 10.0,
         umask: int | None = None,
+        env: dict[str, str] | None = None,
     ) -> Result:
         args = [RUNNER, "--label", label, "--timeout", timeout]
         if no_excerpt:
@@ -149,6 +190,7 @@ class AgentRunLongTests(unittest.TestCase):
             completed = subprocess.run(
                 args,
                 cwd=cwd,
+                env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 timeout=outer_timeout,
@@ -171,13 +213,20 @@ class AgentRunLongTests(unittest.TestCase):
             stderr=subprocess.STDOUT,
         )
 
-    def require_artifacts(self, result: Result) -> tuple[Path, Path]:
+    def require_artifacts(
+        self, result: Result, base: Path | None = None
+    ) -> tuple[Path, Path]:
+        base = self.base if base is None else base
         self.assertIsNotNone(result.log, "summary must emit log=<path>")
         self.assertIsNotNone(result.run_dir, "log path must identify a run directory")
         self.assertTrue(result.log.is_file(), "emitted log path must exist")
         self.assertTrue(result.run_dir.is_dir(), "emitted run directory must exist")
-        self.assertTrue(
-            result.run_dir.is_relative_to(self.base), "run directory escaped log base"
+        # Exactly one level below the base: a sanitized label must never
+        # introduce extra path components.
+        self.assertEqual(
+            real(result.run_dir).parent,
+            base,
+            f"run directory {result.run_dir} is not directly under {base}",
         )
         self.assertIsNotNone(
             result.status_file, "run directory must contain status metadata"
@@ -449,14 +498,86 @@ class AgentRunLongTests(unittest.TestCase):
         )
         self.assertEqual(invalid.returncode, 2)
 
-    def test_log_base_rejection_is_not_safe_to_mutate_in_a_shared_tmp(self) -> None:
-        # The frozen interface deliberately has no log-base override: production
-        # always uses /tmp/opencode.  Replacing, chmodding, or symlinking that
-        # directory would race unrelated agent runs, so exercise the 125 cases
-        # in an isolated integration namespace rather than corrupt this check.
-        self.skipTest(
-            "/tmp/opencode is shared; unsafe-base mutation is intentionally not isolated"
+    def isolated_tmpdir_env(self, name: str) -> tuple[dict[str, str], Path]:
+        tmpdir = self.root / name
+        tmpdir.mkdir(mode=0o700)
+        env = dict(os.environ)
+        # Trailing slash mirrors Darwin's conventional TMPDIR spelling.
+        env["TMPDIR"] = os.fspath(tmpdir) + "/"
+        return env, tmpdir
+
+    def test_log_base_follows_platform_contract(self) -> None:
+        # Darwin: ${TMPDIR:-/tmp}/opencode.  Linux: always /tmp/opencode, so a
+        # caller's TMPDIR must not relocate (or fragment) the shared log base.
+        program = self.payload("where.py", "print('where')")
+        env, tmpdir = self.isolated_tmpdir_env("tmpdir")
+        result = self.call([os.fspath(program)], label="base", env=env)
+        if IS_DARWIN:
+            base = expected_base(env)
+            self.assertEqual(base, real(tmpdir / "opencode"))
+        else:
+            base = expected_base({})
+            self.assertEqual(base, real(Path("/tmp/opencode")))
+            self.assertFalse(
+                (tmpdir / "opencode").exists(), "Linux log base honoured TMPDIR"
+            )
+        self.bases.add(base)
+        self.require_artifacts(result, base)
+        self.assert_status(result, 0)
+
+        if IS_DARWIN:
+            # Unset/empty TMPDIR falls back to /tmp/opencode.
+            for value in (None, ""):
+                fallback_env = dict(os.environ)
+                if value is None:
+                    fallback_env.pop("TMPDIR", None)
+                else:
+                    fallback_env["TMPDIR"] = value
+                fallback_base = expected_base(fallback_env)
+                self.assertEqual(fallback_base, real(Path("/tmp/opencode")))
+                self.bases.add(fallback_base)
+                fallback = self.call(
+                    [os.fspath(program)], label="fallback", env=fallback_env
+                )
+                self.require_artifacts(fallback, fallback_base)
+                self.assert_status(fallback, 0)
+
+    def test_log_base_rejection(self) -> None:
+        # On Linux the base is the fixed shared /tmp/opencode; replacing,
+        # chmodding, or symlinking it would race unrelated agent runs.  Darwin's
+        # base follows TMPDIR, so the 125 cases can be exercised in isolation.
+        if not IS_DARWIN:
+            self.skipTest(
+                "/tmp/opencode is shared on Linux; unsafe-base mutation is not isolated"
+            )
+        launched = self.root / "launched"
+        program = self.payload(
+            "launch.py",
+            "import pathlib, sys; pathlib.Path(sys.argv[1]).write_text('ran')",
         )
+
+        env, tmpdir = self.isolated_tmpdir_env("symlinked")
+        target = self.root / "symlink-target"
+        target.mkdir(mode=0o700)
+        (tmpdir / "opencode").symlink_to(target)
+        result = self.call([os.fspath(program), os.fspath(launched)], env=env)
+        self.assertEqual(result.code, 125, result.out.decode("utf-8", "replace"))
+        self.assertFalse(launched.exists(), "payload ran under a symlinked base")
+        self.assertEqual(list(target.iterdir()), [], "runner wrote through symlink")
+
+        env, tmpdir = self.isolated_tmpdir_env("writable")
+        base = tmpdir / "opencode"
+        base.mkdir()
+        base.chmod(0o777)
+        result = self.call([os.fspath(program), os.fspath(launched)], env=env)
+        self.assertEqual(result.code, 125, result.out.decode("utf-8", "replace"))
+        self.assertFalse(launched.exists(), "payload ran under a shared-writable base")
+
+        env, tmpdir = self.isolated_tmpdir_env("file")
+        (tmpdir / "opencode").write_text("not a directory")
+        result = self.call([os.fspath(program), os.fspath(launched)], env=env)
+        self.assertEqual(result.code, 125, result.out.decode("utf-8", "replace"))
+        self.assertFalse(launched.exists(), "payload ran with a non-directory base")
 
     def test_large_binary_output_and_excerpt_suppression(self) -> None:
         program = self.payload(
