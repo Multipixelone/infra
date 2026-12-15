@@ -531,6 +531,19 @@
             };
             model = models.kestral;
             update = "disable";
+            # Darwin's TMPDIR uses /var, while OpenCode canonicalizes it to /private/var.
+            permissions = lib.optionals pkgs.stdenv.hostPlatform.isDarwin (
+              map
+                (root: {
+                  action = "external_directory";
+                  resource = "${root}/folders/*/T/opencode/agent-run-long.*";
+                  effect = "allow";
+                })
+                [
+                  "/var"
+                  "/private/var"
+                ]
+            );
             agents = {
               title.model = models.subagent;
               build.permissions = [
