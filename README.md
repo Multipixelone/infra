@@ -29,7 +29,7 @@ Built on top of [flake-parts](https://flake.parts/), this setup manages system c
 | Hostname | Description | Manufacturer | Model | Role | Desktop/WM | Notes |
 |----------|-------------|--------------|-------|------|------------|-------|
 | `link` | My desktop | Custom | Gaming PC | Desktop | Hyprland | - |
-| `hylia` | Apple Silicon MacBook (nix-darwin) | Apple | MacBook Neo | Laptop | macOS | nix-darwin host |
+| `hylia` | Apple Silicon MacBook (nix-darwin) | Apple | MacBook Air M5 | Laptop | macOS | nix-darwin host |
 | `zelda` | My personal laptop | Razer | Razer Blade | Laptop | Hyprland | - |
 | `alexandria` | Synology NAS (home-manager only, non-NixOS) | Synology | DS920+ | NAS | None | DSM host managed via standalone home-manager |
 | `impa` | NYC edge host | Dell | Inspiron 5591 2n1 | Server | None | DNS and ingress edge |
@@ -143,11 +143,12 @@ Portable applications exposed by this flake and runnable on any Nix-enabled syst
 ## Packages
 
 <details>
-<summary>Packages exposed by this flake (138)</summary>
+<summary>Packages exposed by this flake (139)</summary>
 
 - [`agent-run-long`](https://github.com/Multipixelone/infra/blob/main/modules/shell/ai/agent-run-long.nix) — Run one command with a bounded lifetime and durable private log · `nix run github:Multipixelone/infra#agent-run-long`
 - [`anki-tools`](https://github.com/Multipixelone/infra/blob/main/modules/productivity/anki-tools.nix) — Build .apkg decks and push cards to a running Anki from a shared cards.json schema · `nix run github:Multipixelone/infra#anki-tools`
 - [`asl-anki`](https://github.com/Multipixelone/infra/blob/main/modules/media/asl-anki.nix) — Generate Anki flashcards for ASL vocabulary from signasl.org · `nix run github:Multipixelone/infra#asl-anki`
+- [`bedroom-preview`](https://github.com/Multipixelone/infra/blob/main/modules/link/ledfx.nix) · `nix run github:Multipixelone/infra#bedroom-preview`
 - [`beets-embed-backfill`](https://github.com/Multipixelone/infra/blob/main/modules/link/beets-embed.nix) · `nix run github:Multipixelone/infra#beets-embed-backfill`
 - [`beets-lossyflac`](https://github.com/Multipixelone/infra/blob/main/modules/media/lossyflac.nix) · `nix run github:Multipixelone/infra#beets-lossyflac`
 - [`beets-plugins`](https://github.com/Multipixelone/infra/blob/main/modules/media/beets.nix) — Music tagger and library organizer · `nix run github:Multipixelone/infra#beets-plugins`
