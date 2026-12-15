@@ -44,7 +44,7 @@ ROOM = {
 }
 
 
-def frames(palette, level, mode, bass):
+def frames(palette, level, mode, bass, *, night_speed=1):
     virtual = SimpleNamespace(id=ROOM["id"], effective_pixel_count=STAIRS + LOFT)
     day = Melt(None, day_config(ROOM, palette))
     night = BedroomNight(None, night_config(level))
@@ -59,7 +59,7 @@ def frames(palette, level, mode, bass):
             for tick in range(20 * 60 + 1):
                 seconds = tick / 60
                 clock.return_value = round(seconds * 1e9)
-                timer.return_value = seconds * (12 if mode == "night" else 1)
+                timer.return_value = seconds * (night_speed if mode == "night" else 1)
                 day._lows_power = bass * np.exp(-9 * (seconds % 0.5))
                 day.render()
                 if tick % 4:
@@ -100,14 +100,20 @@ def main():
     parser.add_argument("--level", type=float, default=NIGHT_LEVEL)
     parser.add_argument("--silence", action="store_true")
     parser.add_argument(
-        "--magnify-night", action="store_true", help="12x display gain only"
+        "--magnify-night", action="store_true", help="12x preview gain and speed"
     )
     args = parser.parse_args()
     if args.magnify_night and args.mode != "night":
         parser.error("Only Night can be magnified")
     if sys.stdout.isatty():
         parser.error("Redirect stdout to a .webp file")
-    data = frames(args.palette, args.level, args.mode, 0 if args.silence else 0.04)
+    data = frames(
+        args.palette,
+        args.level,
+        args.mode,
+        0 if args.silence else 0.04,
+        night_speed=12 if args.magnify_night else 1,
+    )
     images = (draw(frame, 12 if args.magnify_night else 1) for frame in data)
     next(images).save(
         sys.stdout.buffer,

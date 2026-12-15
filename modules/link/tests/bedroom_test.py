@@ -52,7 +52,7 @@ class BedroomTest(unittest.TestCase):
         self.assertLess(night.max(), 7)
         self.assertLess(abs(np.diff(night, axis=0)).max(), 0.12)
         # Independent physical-coordinate reference over all sampled times.
-        s = np.arange(301)[:, None] * 12 / 15
+        s = np.arange(301)[:, None] / 15
         u = np.arange(133) / 132
         v = (
             255
