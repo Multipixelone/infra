@@ -11,10 +11,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from ledfx.effects import Effect
-from ledfx.effects.melt import Melt
-from PIL import Image, ImageDraw
-
 from bedroom import (
     LOFT,
     NIGHT_LEVEL,
@@ -26,6 +22,9 @@ from bedroom import (
     day_pixels,
     night_config,
 )
+from ledfx.effects import Effect
+from ledfx.effects.melt import Melt
+from PIL import Image, ImageDraw
 
 ROOM = {
     "id": "room-lights",
@@ -49,7 +48,10 @@ def frames(palette, level, mode, bass):
     virtual = SimpleNamespace(id=ROOM["id"], effective_pixel_count=STAIRS + LOFT)
     day = Melt(None, day_config(ROOM, palette))
     night = BedroomNight(None, night_config(level))
-    with patch("time.time_ns", return_value=0) as clock, patch("bedroom.monotonic") as timer:
+    with (
+        patch("time.time_ns", return_value=0) as clock,
+        patch("bedroom.monotonic") as timer,
+    ):
         # Bypass AudioReactiveEffect.activate: never subscribe to an audio source.
         Effect.activate(day, virtual)
         night.activate(virtual)
@@ -64,8 +66,15 @@ def frames(palette, level, mode, bass):
                     continue
                 night.render()
                 # Accelerated visual target, not a simulation of REST handoff timing.
-                weight = {"day": 0, "night": 1, "fade": seconds / 20, "wake": 1 - seconds / 20}[mode]
-                yield (1 - weight) * day_pixels(day.get_pixels()) + weight * night.get_pixels()
+                weight = {
+                    "day": 0,
+                    "night": 1,
+                    "fade": seconds / 20,
+                    "wake": 1 - seconds / 20,
+                }[mode]
+                yield (1 - weight) * day_pixels(
+                    day.get_pixels()
+                ) + weight * night.get_pixels()
         finally:
             day.deactivate()
             night.deactivate()
@@ -90,7 +99,9 @@ def main():
     parser.add_argument("--palette", choices=PALETTES, default="blue")
     parser.add_argument("--level", type=float, default=NIGHT_LEVEL)
     parser.add_argument("--silence", action="store_true")
-    parser.add_argument("--magnify-night", action="store_true", help="12x display gain only")
+    parser.add_argument(
+        "--magnify-night", action="store_true", help="12x display gain only"
+    )
     args = parser.parse_args()
     if args.magnify_night and args.mode != "night":
         parser.error("Only Night can be magnified")
@@ -99,8 +110,13 @@ def main():
     data = frames(args.palette, args.level, args.mode, 0 if args.silence else 0.04)
     images = (draw(frame, 12 if args.magnify_night else 1) for frame in data)
     next(images).save(
-        sys.stdout.buffer, format="WEBP", save_all=True, append_images=list(images),
-        duration=67, loop=1, lossless=True,
+        sys.stdout.buffer,
+        format="WEBP",
+        save_all=True,
+        append_images=list(images),
+        duration=67,
+        loop=1,
+        lossless=True,
     )
 
 

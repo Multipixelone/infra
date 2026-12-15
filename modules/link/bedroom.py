@@ -8,7 +8,7 @@ from ledfx.effects import Effect
 SEGMENTS = (("nanoleaf", 0, 6, True), ("bedroom", 0, 132, True))
 STAIRS = 7
 LOFT = 133
-AMBER = np.array([255, 104, 8])
+STAIR_VIOLET = np.array([42, 0, 76]) * (255 / 76)
 NIGHT_LEVEL = 0.025
 NIGHT_SECONDS = 30 * 60
 
@@ -50,7 +50,9 @@ def day_pixels(pixels):
     peak = pixels.max(axis=-1, keepdims=True)
     # A dark pixel borrows the background hue. As Melt brightens, its own
     # hue takes over. Only the room's Day layer gets this transfer curve.
-    hue = np.divide(pixels, peak, out=np.zeros_like(pixels, dtype=float), where=peak > 0)
+    hue = np.divide(
+        pixels, peak, out=np.zeros_like(pixels, dtype=float), where=peak > 0
+    )
     mix = np.minimum(peak / 45, 1.0)
     color = mix * hue + (1 - mix) * np.array([0.31, 0.0, 1.0])
     return color * (91 + 164 * (peak / 255) ** 0.65)
@@ -68,14 +70,21 @@ class BedroomNight(Effect):
         self.position = np.linspace(0, 1, LOFT)
 
     def render(self):
-        # No timer reset on reactivation. Two broad, opposing drifts avoid a
-        # room-wide breathing pulse, with +/-8% variation relative to amber.
+        # Preserve the original amplitude in logical order. Hue is defined
+        # from the physical left edge, after the virtual's strip reversal.
         t = monotonic()
         phase = 2 * np.pi * self.position
         drift = 0.05 * np.sin(phase + 2 * np.pi * t / 127)
         drift += 0.03 * np.sin(1.7 * phase - 2 * np.pi * t / 233)
-        self.pixels[:STAIRS] = AMBER
-        self.pixels[STAIRS:] = AMBER * (1 + drift[:, None])
+        v = 255 * (1 + drift)
+        u = self.position[::-1]
+        h = 0.50 + 0.30 * np.sin(2 * np.pi * (1.38 * u + t / 300))
+        h += 0.17 * np.sin(2 * np.pi * (2.1 * u - t / 215))
+        h = h * (1 - u**12) + 0.35 * u**12
+        self.pixels[:STAIRS] = STAIR_VIOLET
+        self.pixels[STAIRS:, 0] = v * np.minimum(1, 0.18 + 1.05 * h)
+        self.pixels[STAIRS:, 1] = 0
+        self.pixels[STAIRS:, 2] = v * np.minimum(1, 1.47 - 1.25 * h)
 
 
 def night_config(level=NIGHT_LEVEL):
