@@ -3,6 +3,19 @@
   ...
 }:
 {
+  # Offline review only: no service override or access to the user configuration.
+  perSystem =
+    { pkgs, ... }:
+    let
+      python = pkgs.python3.withPackages (_: pkgs.ledfx.dependencies);
+    in
+    {
+      packages.bedroom-preview = pkgs.writeShellScriptBin "bedroom-preview" ''
+        export PYTHONPATH=${pkgs.ledfx}/${pkgs.python3.sitePackages}:${pkgs.writeTextDir "bedroom.py" (builtins.readFile ./bedroom.py)}
+        exec ${python}/bin/python3 -B -sP ${./bedroom_preview.py} "$@"
+      '';
+    };
+
   configurations.nixos.link.module =
     { pkgs, ... }:
     let
