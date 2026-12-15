@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import plugin from "../honcho-repo-handoff.js";
+import plugin from "../honcho-repo-handoff/index.js";
 
 const basePrompt = { type: "text", text: "Fixture system prompt." };
 

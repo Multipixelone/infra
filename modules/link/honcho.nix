@@ -69,7 +69,7 @@ let
         package = lib.mkForce opencodeWithHoncho;
         settings.plugins = [
           "@honcho-ai/opencode-honcho@0.3.0"
-          "${./honcho-repo-handoff.js}"
+          "${./honcho-repo-handoff}"
         ];
       };
     };
