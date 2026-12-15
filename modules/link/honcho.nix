@@ -67,7 +67,10 @@ let
       age.secrets.honcho-opencode-jwt.file = opencodeJwtFile;
       programs.opencode = {
         package = lib.mkForce opencodeWithHoncho;
-        settings.plugins = [ "@honcho-ai/opencode-honcho@0.3.0" ];
+        settings.plugins = [
+          "@honcho-ai/opencode-honcho@0.3.0"
+          "${./honcho-repo-handoff.js}"
+        ];
       };
     };
 in
