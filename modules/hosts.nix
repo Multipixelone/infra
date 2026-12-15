@@ -173,6 +173,7 @@ in
         "edge"
       ];
       description = "NYC edge host";
+      manufacturer = "Dell";
       readmeRole = "Server";
       desktopWindowManager = "None";
       homeAddress = "192.168.6.50";
@@ -200,7 +201,6 @@ in
       roles = [ "server" ];
       description = "Old Dell laptop running IoT services";
       manufacturer = "Dell";
-      model = "Laptop";
       readmeRole = "Server";
       desktopWindowManager = "None";
       notes = "IoT services";

@@ -420,9 +420,22 @@
           hostsMarkdown =
             config.hosts
             |> lib.mapAttrsToList (
-              _name: host:
+              name: host:
               let
                 vOrDash = value: if value == null then "-" else value;
+                reportPath = ./${name}/facter.json;
+                system =
+                  if builtins.pathExists reportPath then (lib.importJSON reportPath).smbios.system or { } else { };
+                hardwareLabel =
+                  override: detected:
+                  if override != null then
+                    override
+                  else if detected == "" then
+                    "-"
+                  else
+                    vOrDash detected;
+                manufacturer = hardwareLabel host.manufacturer (system.manufacturer or null);
+                model = hardwareLabel host.model (system.product or null);
                 displayRole =
                   if host.readmeRole != null then
                     host.readmeRole
@@ -432,7 +445,7 @@
                     lib.toSentenceCase (builtins.head host.roles);
                 sortRole = if host.roles == [ ] then null else builtins.head host.roles;
               in
-              "${rolePriority sortRole}::| `${host.hostName}` | ${vOrDash host.description} | ${vOrDash host.manufacturer} | ${vOrDash host.model} | ${vOrDash displayRole} | ${vOrDash host.desktopWindowManager} | ${vOrDash host.notes} |"
+              "${rolePriority sortRole}::| `${host.hostName}` | ${vOrDash host.description} | ${manufacturer} | ${model} | ${vOrDash displayRole} | ${vOrDash host.desktopWindowManager} | ${vOrDash host.notes} |"
             )
             |> lib.naturalSort
             |> map (row: builtins.substring 3 ((builtins.stringLength row) - 3) row)
