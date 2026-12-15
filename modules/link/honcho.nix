@@ -31,48 +31,61 @@ let
   # at launch into the OpenCode process (its children inherit it); never into
   # config or the shell. Fails closed without a well-formed token.
   opencodeHoncho =
+    {
+      openclawGateway ? false,
+    }:
     hm@{ pkgs, ... }:
     let
       hasOpencodeJwt = builtins.pathExists opencodeJwtFile;
       tokenPath = hm.config.age.secrets.honcho-opencode-jwt.path;
-      opencodeWithHoncho = pkgs.symlinkJoin {
-        pname = "opencode";
-        inherit (pkgs.opencode) version meta;
-        passthru = pkgs.opencode.passthru or { };
-        paths = [ pkgs.opencode ];
-        nativeBuildInputs = [ pkgs.makeWrapper ];
-        postBuild = ''
-          wrapProgram $out/bin/opencode \
-            --set HONCHO_BASE_URL ${clientUrl} \
-            --set HONCHO_WORKSPACE ${clientWorkspace} \
-            --set HONCHO_PEER_NAME tunnel \
-            --set HONCHO_AI_PEER opencode \
-            --run ${lib.escapeShellArg ''
-              # Never pass an inherited (possibly admin) key through.
-              unset HONCHO_API_KEY
-              honcho_jwt=
-              if [ -r ${tokenPath} ]; then
-                IFS= read -r honcho_jwt < ${tokenPath} || true
-              fi
-              if [[ ! "$honcho_jwt" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]; then
-                echo 'opencode: Honcho workspace token missing, unreadable, or malformed; check the agenix user service.' >&2
-                exit 1
-              fi
-              export HONCHO_API_KEY="$honcho_jwt"
-              unset honcho_jwt''}
-        '';
-      };
+      opencodeWithHoncho =
+        peer:
+        pkgs.symlinkJoin {
+          pname = "opencode";
+          inherit (pkgs.opencode) version meta;
+          passthru = pkgs.opencode.passthru or { };
+          paths = [ pkgs.opencode ];
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          postBuild = ''
+            wrapProgram $out/bin/opencode \
+              --set HONCHO_BASE_URL ${clientUrl} \
+              --set HONCHO_WORKSPACE ${clientWorkspace} \
+              --set HONCHO_PEER_NAME ${lib.escapeShellArg peer} \
+              --set HONCHO_AI_PEER opencode \
+              --run ${lib.escapeShellArg ''
+                # Never pass an inherited (possibly admin) key through.
+                unset HONCHO_API_KEY
+                honcho_jwt=
+                if [ -r ${tokenPath} ]; then
+                  IFS= read -r honcho_jwt < ${tokenPath} || true
+                fi
+                if [[ ! "$honcho_jwt" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]; then
+                  echo 'opencode: Honcho workspace token missing, unreadable, or malformed; check the agenix user service.' >&2
+                  exit 1
+                fi
+                export HONCHO_API_KEY="$honcho_jwt"
+                unset honcho_jwt''}
+          '';
+        };
     in
-    lib.mkIf hasOpencodeJwt {
-      age.secrets.honcho-opencode-jwt.file = opencodeJwtFile;
-      programs.opencode = {
-        package = lib.mkForce opencodeWithHoncho;
-        settings.plugins = [
-          "@honcho-ai/opencode-honcho@0.3.0"
-          "${./honcho-repo-handoff}"
+    lib.mkIf hasOpencodeJwt (
+      {
+        age.secrets.honcho-opencode-jwt.file = opencodeJwtFile;
+        programs.opencode = {
+          package = lib.mkForce (opencodeWithHoncho "tunnel");
+          settings.plugins = [
+            "@honcho-ai/opencode-honcho@0.3.0"
+            "${./honcho-repo-handoff}"
+          ];
+        };
+      }
+      // lib.optionalAttrs openclawGateway {
+        # The gateway starts its own OpenCode server without changing the CLI peer.
+        systemd.user.services.openclaw-gateway.Service.Environment = [
+          "OPENCLAW_OPENCODE_COMMAND=${opencodeWithHoncho "agent-main"}/bin/opencode"
         ];
-      };
-    };
+      }
+    );
 in
 {
   # PostgreSQL/psql migration script; the repo has no SQL formatter.
@@ -534,7 +547,7 @@ in
         in
         {
           # Workspace-token OpenCode wrapper, shared with Hylia; admin stays here.
-          imports = [ opencodeHoncho ];
+          imports = [ (opencodeHoncho { openclawGateway = true; }) ];
           age.secrets = lib.optionalAttrs hasAdminJwt { honcho-admin-jwt.file = adminJwtFile; };
           home.packages = [ honchoCliWrapper ];
         };
@@ -542,5 +555,5 @@ in
 
   # Hylia's HM agenix uses the same tunnel identity (/Users/tunnel/.ssh/agenix),
   # the workspace JWT's only recipient. Workspace token only; no admin CLI.
-  configurations.darwin.hylia.module.home-manager.users.tunnel.imports = [ opencodeHoncho ];
+  configurations.darwin.hylia.module.home-manager.users.tunnel.imports = [ (opencodeHoncho { }) ];
 }
