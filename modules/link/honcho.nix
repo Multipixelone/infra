@@ -166,14 +166,14 @@ in
         DERIVER_WORKERS = "2";
         ORGANIZER_CONCURRENCY = "1";
         # Automatic omni dreams (deduction + induction) on the deriver scheduler:
-        # a pair qualifies at 25 new explicit conclusions, fires after 60 idle
-        # minutes, at most once per 8 h. v3.8.0 has no dream-specific
+        # a pair qualifies at 25 new explicit conclusions, fires after 15 idle
+        # minutes, at most once per 2 h. v3.8.0 has no dream-specific
         # concurrency knob; queued dreams share the DERIVER_WORKERS above.
         DREAM_ENABLED = "true";
         DREAM_ENABLED_TYPES = builtins.toJSON [ "omni" ];
         DREAM_DOCUMENT_THRESHOLD = "25";
-        DREAM_IDLE_TIMEOUT_MINUTES = "60";
-        DREAM_MIN_HOURS_BETWEEN_DREAMS = "8";
+        DREAM_IDLE_TIMEOUT_MINUTES = "15";
+        DREAM_MIN_HOURS_BETWEEN_DREAMS = "2";
         LOG_LEVEL = "WARNING";
         DERIVER_MODEL_CONFIG = builtins.toJSON llm;
         SUMMARY_MODEL_CONFIG = builtins.toJSON llm;
