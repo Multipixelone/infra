@@ -1,7 +1,7 @@
-"""Offline transport and patch tests; import the patched CommuteCompass pin.
+"""Offline integration tests for the native CommuteCompass relay.
 
-Put the patched application's site-packages (or patched src checkout) and its
-Python dependencies on PYTHONPATH. No HA server, real credentials, or devices.
+Put the locked CommuteCompass source's src directory first on PYTHONPATH,
+followed by its dependencies. No HA server, real credentials, or devices.
 """
 
 import json
@@ -220,7 +220,7 @@ class TransportTest(unittest.TestCase):
             relay.stop()
 
 
-class CommutePatchTest(unittest.TestCase):
+class NativeRelayTest(unittest.TestCase):
     def test_daemon_gate_preserves_alarm_poll_and_routes_ack_to_own_entity(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
         cfg = AlarmConfig(
@@ -265,13 +265,21 @@ class CommutePatchTest(unittest.TestCase):
             patch.object(bedroom_lighting, "BedroomLightingTransport", relay_factory),
             patch.dict(os.environ),
         ):
-            os.environ.pop(ENV, None)
-            disabled = alarm_daemon.build_daemon(config)
-            self.assertTrue(disabled.reader().enabled)
-            relay_factory.assert_not_called()
+            for value in (None, "0", "true"):
+                with self.subTest(value=value):
+                    if value is None:
+                        os.environ.pop(ENV, None)
+                    else:
+                        os.environ[ENV] = value
+                    disabled = alarm_daemon.build_daemon(config)
+                    self.assertIsNone(disabled.lighting)
+                    self.assertTrue(disabled.reader().enabled)
+                    relay_factory.assert_not_called()
+                    self.assertEqual(posts, [])
 
             os.environ[ENV] = "1"
             enabled = alarm_daemon.build_daemon(config)
+            self.assertIs(enabled.lighting, relay_factory.return_value)
             self.assertTrue(enabled.reader().enabled)
             relay_factory.return_value.observe.assert_called_once_with(raw())
             callback = relay_factory.call_args.args[0]

@@ -104,17 +104,6 @@
         # user owning the PipeWire session at the default runtimeDir).
         alarm.enable = true;
 
-        # Patch only the existing application when lighting is enabled; the
-        # upstream alarm unit already has write access to its user's runtime dir.
-        package = lib.mkIf bedroomLightingEnabled (
-          (pkgs.callPackage "${inputs.commutecompass}/nix/package.nix" { }).overrideAttrs (old: {
-            patches = (old.patches or [ ]) ++ [ ./commute-lighting.patch ];
-            postPatch = (old.postPatch or "") + ''
-              install -m644 ${./commute-lighting-transport.py} src/commutecompass/bedroom_lighting.py
-            '';
-          })
-        );
-
         openclaw = {
           package = openclawPkg;
           # The real chat id is sourced from OPENCLAW_TARGET in tokens.age so
