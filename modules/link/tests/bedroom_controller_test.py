@@ -1,79 +1,94 @@
-"""Offline protocol tests using the same LedFx dependencies as bedroom_test.py."""
+"""Exercise stock REST transactions with no live server or device."""
 
-import json
 import sys
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from bedroom_controller import blend_weight, parse_request, read_request, write_ack
-
-NOW = 1_800_000_000
-PAYLOAD = {
-    "id": "0123456789abcdef" * 2,
-    "mode": "night",
-    "at": NOW + 10,
-    "end": NOW + 30,
-    "observed": NOW,
-}
+from bedroom import DAY, NIGHT, ROOM, SEGMENTS
+from bedroom_controller import EFFECTS, TOOLS, VIRTUAL, Controller
 
 
-class BedroomControllerTest(unittest.TestCase):
-    def test_request_rejects_malformed_or_expired_observations(self):
-        missing_end = {key: value for key, value in PAYLOAD.items() if key != "end"}
-        for payload in (
-            [],
-            missing_end,
-            {**PAYLOAD, "id": PAYLOAD["id"].upper()},
-            {**PAYLOAD, "mode": "unknown"},
-            {**PAYLOAD, "at": True},
-            {**PAYLOAD, "end": float("inf")},
-            {**PAYLOAD, "at": NOW + 31},
-            {**PAYLOAD, "observed": NOW + 1},
-            {**PAYLOAD, "observed": NOW - 91},
-        ):
-            with self.subTest(payload=payload):
-                self.assertIsNone(parse_request(payload, NOW))
-        # The age bound applies to the poll observation, not when the scene starts.
-        self.assertIsNotNone(parse_request({**PAYLOAD, "observed": NOW - 90}, NOW))
+def request(mode, at, end, now):
+    return {"id": "a" * 32, "mode": mode, "at": at, "end": end, "observed": now}
 
-    def test_request_file_missing_partial_then_expires(self):
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / "request.json"
-            self.assertIsNone(read_request(path, NOW))
-            path.write_text('{"id":', encoding="utf-8")
-            self.assertIsNone(read_request(path, NOW))
-            path.write_text(json.dumps(PAYLOAD), encoding="utf-8")
-            request = read_request(path, NOW)
-            self.assertIsNotNone(request)
-            self.assertEqual(request.id, PAYLOAD["id"])
-            self.assertIsNone(read_request(path, NOW + 91))
 
-    def test_night_and_wake_blend_in_opposite_directions_and_clamp(self):
-        for mode, weights in (("night", [0, 0.5, 1]), ("wake", [1, 0.5, 0])):
-            with self.subTest(mode=mode):
-                request = parse_request({**PAYLOAD, "mode": mode}, NOW)
-                self.assertIsNotNone(request)
-                self.assertEqual(
-                    [blend_weight(request, now) for now in (NOW, NOW + 20, NOW + 40)],
-                    weights,
-                )
+class ControllerTest(unittest.TestCase):
+    def setUp(self):
+        self.room = {
+            "id": ROOM,
+            "segments": SEGMENTS,
+            "effect": DAY,
+            "active": True,
+            "streaming": False,
+            "config": {
+                "mapping": "span",
+                "grouping": 1,
+                "center_offset": 0,
+                "rotate": 0,
+                "preview_only": False,
+            },
+        }
+        self.calls = []
 
-    def test_ack_atomically_replaces_previous_record(self):
-        request = parse_request(PAYLOAD, NOW)
-        self.assertIsNotNone(request)
-        expected = {"id": PAYLOAD["id"], "mode": "night", "observed": NOW + 12}
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / "ack.json"
-            previous = {"id": "b" * 32, "mode": "day", "observed": NOW}
-            path.write_text(json.dumps(previous), encoding="utf-8")
-            # An already-open reader must keep seeing the previous complete
-            # record, while fresh readers see the replacement.
-            with path.open(encoding="utf-8") as already_open:
-                write_ack(path, request, NOW + 12)
-                self.assertEqual(json.load(already_open), previous)
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), expected)
+        def api(method, path, body=None):
+            if method == "GET":
+                self.assertEqual(path, "/api/virtuals/room-lights")
+                return {ROOM: self.room}
+            self.calls.append((method, path, body))
+
+        self.controller = Controller(api)
+
+    def test_long_night(self):
+        for now in range(100, 2000):
+            self.controller.update(request("night", 100, 1900, now), now)
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.calls[0][:2], ("POST", "/api/virtuals_tools/room-lights"))
+        self.assertEqual(self.calls[0][2]["ramp"], 1800000)
+        self.assertEqual(
+            self.calls[1], ("POST", "/api/virtuals/room-lights/effects", NIGHT)
+        )
+
+    def test_wake_then_fallback_does_not_restart(self):
+        self.room["effect"] = NIGHT
+        for mode, now in [("wake", 100), ("fallback", 145), ("fallback", 200)]:
+            self.controller.update(request(mode, 100, 700, now), now)
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.calls[0][1], TOOLS)
+        self.assertEqual(self.calls[0][2]["fade"] + self.calls[0][2]["hold"], 600000)
+        self.assertEqual(self.calls[1], ("POST", EFFECTS, DAY))
+
+    def test_manual_cancels_pending_night(self):
+        self.controller.update(request("night", 100, 1900, 100), 100)
+        self.controller.update(request("day", 200, 203, 200), 200)
+        self.controller.update(request("day", 200, 203, 1900), 1900)
+        self.assertEqual(self.calls[-1], ("PUT", TOOLS, {"tool": "oneshot"}))
+        self.assertEqual(len(self.calls), 2)
+
+    def test_off(self):
+        self.controller.update(request("off", 100, 100, 100), 100)
+        self.assertEqual(self.calls, [("PUT", VIRTUAL, {"active": False})])
+
+    def test_invalid_observation(self):
+        call = Mock()
+        for observed in (0, 101, True, float("nan")):
+            Controller(call).update(request("wake", 100, 700, observed), 100)
+        call.assert_not_called()
+
+    def test_no_takeover(self):
+        for key, value in [
+            ("id", "pc"),
+            ("streaming", True),
+            ("segments", SEGMENTS[::-1]),
+            ("effect", {"type": "other"}),
+        ]:
+            original = self.room[key]
+            self.room[key] = value
+            with self.assertRaises(ValueError):
+                self.controller.update(request("night", 100, 1900, 100), 100)
+            self.room[key] = original
+        self.assertFalse(self.calls)
 
 
 if __name__ == "__main__":

@@ -1,334 +1,164 @@
-"""In-process scene actuator for the existing LedFx 2.2.1 bedroom virtual."""
+"""Single-room client for an unmodified local LedFx. No pixel or device access."""
 
 import json
 import logging
 import math
-import os
 import re
-import stat
-from dataclasses import dataclass
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from time import monotonic, time
+from time import sleep, time
 
-import numpy as np
-from voluptuous import Invalid
+from bedroom import DAY, HOLD_SECONDS, NIGHT, ROOM, SEGMENTS, overlay
 
-if __package__ == "ledfx":
-    from ledfx.effects import bedroom
-else:  # Offline tests import the source file, without patching LedFx.
-    import bedroom
-
-LOFT, SEGMENTS, STAIRS = bedroom.LOFT, bedroom.SEGMENTS, bedroom.STAIRS
-
-ROOM = "room-lights"
-RUNTIME = Path("/run/user/1000/bedroom-lighting")
-MODES = {"day", "night", "wake", "off", "fallback"}
-STALE_AFTER = 90
-POLL_INTERVAL = 0.5
-ACK_INTERVAL = 5
-WLED_KEEPALIVE = 0.5  # Prevent realtime mode from timing out on identical frames.
-MANUAL_DURATION = 3
-MAX_REQUEST_BYTES = 2048
-_LOGGER = logging.getLogger(__name__)
+ROOT = Path("/run/user/1000/bedroom-lighting")
+VIRTUAL = "/api/virtuals/" + ROOM
+EFFECTS = VIRTUAL + "/effects"
+TOOLS = "/api/virtuals_tools/" + ROOM
 
 
-@dataclass(frozen=True)
-class Request:
-    id: str
-    mode: str
-    at: float
-    end: float
-    observed: float
-
-    @property
-    def scene(self):
-        return self.id, self.mode, self.at, self.end
-
-
-def parse_request(payload, now):
-    if not isinstance(payload, dict) or set(payload) != {
-        "id",
-        "mode",
-        "at",
-        "end",
-        "observed",
-    }:
-        return None
-    request = Request(**payload)
-    if not isinstance(request.id, str) or not re.fullmatch(r"[a-f0-9]{32}", request.id):
-        return None
-    if not isinstance(request.mode, str) or request.mode not in MODES:
-        return None
+def api(method, path, body=None):
+    conn = HTTPConnection("127.0.0.1", 8888, timeout=2)
     try:
-        if not all(
-            type(value) in (int, float) and math.isfinite(value) and value >= 0
-            for value in (request.at, request.end, request.observed)
-        ):
-            return None
-    except OverflowError:
-        return None
-    if request.at > request.end or not 0 <= now - request.observed <= STALE_AFTER:
-        return None
-    return request
-
-
-def read_request(path, now):
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-        with os.fdopen(fd, "rb") as file:
-            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-                return None
-            data = file.read(MAX_REQUEST_BYTES + 1)
-        if len(data) <= MAX_REQUEST_BYTES:
-            return parse_request(json.loads(data), now)
-    except (OSError, ValueError, RecursionError):
-        pass
-    return None
-
-
-def write_ack(path, request, observed):
-    temporary = None
-    try:
-        with NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=path.parent, delete=False
-        ) as file:
-            temporary = Path(file.name)
-            json.dump(
-                {"id": request.id, "mode": request.mode, "observed": observed}, file
-            )
-            file.write("\n")
-        temporary.replace(path)
+        conn.request(
+            method,
+            path,
+            json.dumps(body) if body else None,
+            {"Content-Type": "application/json"},
+        )
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError("LedFx rejected room request")
+        result = json.loads(response.read(65536))
+        if not isinstance(result, dict) or result.get("status") != "success":
+            raise ValueError("Unexpected LedFx response")
+        return result
     finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+        conn.close()
 
 
-def _progress(at, end, now):
-    if now >= end:
-        return 1.0
-    if now <= at:
-        return 0.0
-    return (now - at) / (end - at)
-
-
-def blend_weight(request, now):
-    """Nominal violet mix when no earlier visible transition is known."""
-    if request.mode == "night":
-        return _progress(request.at, request.end, now)
-    if request.mode in {"day", "wake", "fallback"}:
-        return 1.0 - _progress(request.at, request.end, now)
-    return 0.0
-
-
-def _layout_matches(virtual):
-    cfg = virtual.config
+def valid(data, now):
     return (
-        tuple(map(tuple, virtual.segments)) == SEGMENTS
-        and cfg["mapping"] == "span"
-        and cfg["grouping"] == cfg["rows"] == 1
-        and cfg["center_offset"] == cfg["rotate"] == 0
-        and not cfg["preview_only"]
-        and virtual.effective_pixel_count == STAIRS + LOFT
+        isinstance(data, dict)
+        and set(data) == {"id", "mode", "at", "end", "observed"}
+        and isinstance(data["id"], str)
+        and re.fullmatch("[a-f0-9]{32}", data["id"])
+        and data["mode"] in ("day", "night", "off", "wake", "fallback")
+        and all(
+            type(data[k]) in (float, int) and math.isfinite(data[k])
+            for k in ("at", "end", "observed")
+        )
+        and 0 <= data["at"] <= now
+        and data["at"] <= data["end"]
+        and 0 <= now - data["observed"] <= 90
     )
 
 
-class BedroomController:
-    """After startup, run inside the room virtual's existing render/flush lock."""
+def matches(effect, preset):
+    return effect["type"] == preset["type"] and all(
+        effect["config"].get(k) == v for k, v in preset["config"].items()
+    )
 
-    def __init__(self, virtual, settings, directory=None):
-        if not _layout_matches(virtual):
-            raise ValueError("expected the existing reversed 7+133 room-lights span")
-        self.virtual = virtual
-        self.directory = RUNTIME if directory is None else directory
-        self.day = virtual._ledfx.effects.create(
-            type="melt", ledfx=virtual._ledfx, config=bedroom.day_config(settings)
-        )
-        self.day_settings = dict(self.day.config)
-        self.night = bedroom.BedroomNight(virtual._ledfx, bedroom.night_config())
-        self.night.activate(virtual)
-        self.request = None
-        self.scene = None
-        self.start_weight = None
-        self.manual_start = None
-        self.applied_weight = None
-        self.frame_weight = None
-        self.frame = None
-        self.next_poll = 0
-        self.next_ack = 0
-        self.sent = {}
 
-    def assemble_frame(self):
-        self.frame = None
+class Controller:
+    def __init__(self, call=api):
+        self.call = call
+        self.current = None
+        self.cover_until = 0
+        self.change_at = None
+        self.last_write = -math.inf
+
+    def update(self, request, now):
+        if not valid(request, now):
+            return
+        mode = request["mode"]
+        key = (request["id"], mode, request["at"], request["end"])
+        # HA's WLED override is authoritative during fallback. Do not restart
+        # the same wake fade when the acknowledgement deadline passes.
+        if mode in ("wake", "fallback"):
+            key = ("wake", request["end"])
+        pending = self.change_at is not None and now >= self.change_at
+        if key == self.current and not pending:
+            return
+        room = self.call("GET", VIRTUAL)[ROOM]
+        config = room["config"]
         if (
-            not _layout_matches(self.virtual)
-            or self.virtual.active_effect is not self.day
-            or self.day.config != self.day_settings
+            room["id"] != ROOM
+            or tuple(map(tuple, room["segments"])) != SEGMENTS
+            or config["mapping"] != "span"
+            or config["grouping"] != 1
+            or config["center_offset"]
+            or config["rotate"]
+            or config["preview_only"]
+            or room["streaming"]
         ):
-            return None
-        now, tick = time(), monotonic()
-        if tick >= self.next_poll:
-            self.request = read_request(self.directory / "request.json", now)
-            self.next_poll = tick + POLL_INTERVAL
-        request = self.request
-        if request is None or not 0 <= now - request.observed <= STALE_AFTER:
-            self.applied_weight = None
-            self.scene = None
-            self.sent.clear()
-            return None
-        if self.scene != request.scene:
-            self.scene = request.scene
-            self.start_weight = self.applied_weight
-            # The producer encodes manual Day/Night as three-second spans.
-            # Deliver them visibly even if polling receives them after end;
-            # scheduled Night, Wake and Fallback stay on the absolute clock.
-            if (
-                self.start_weight is not None
-                and request.mode in {"day", "night"}
-                and request.end - request.at == MANUAL_DURATION
-            ):
-                self.manual_start = tick + max(0, request.at - now)
-            else:
-                self.manual_start = None
-            self.next_ack = tick
-            self.sent.clear()
-
-        if request.mode == "off":
-            self.frame_weight = None
-            self.frame = np.zeros((STAIRS + LOFT, 3))
-            return self.frame
-
-        target = float(request.mode == "night")
-        if self.manual_start is None:
-            weight = blend_weight(request, now)
-            # Never reverse an already advanced fade or flash Day at 1 AM
-            # when the previous selection was already Night (and vice versa).
-            if self.start_weight is not None:
-                weight = (max if target else min)(weight, self.start_weight)
+            raise ValueError("Bedroom span unavailable")
+        effect = room["effect"]
+        if not (
+            matches(effect, NIGHT)
+            or (
+                effect["type"] == "melt"
+                and effect["config"]["speed"] == 0.2
+                and effect["config"]["reactivity"] == 0.3
+            )
+        ):
+            raise ValueError("Unexpected room effect")
+        if key != self.current:
+            if now < self.cover_until:
+                self.call("PUT", TOOLS, {"tool": "oneshot"})
+            self.change_at = None
+            self.cover_until = 0
+        if mode != "off" and now - self.last_write < 5:
+            return
+        if mode == "off":
+            if room["active"]:
+                self.call("PUT", VIRTUAL, {"active": False})
         else:
-            mix = _progress(
-                self.manual_start, self.manual_start + MANUAL_DURATION, tick
+            target = NIGHT if mode == "night" else DAY
+            if not room["active"]:
+                self.call("PUT", VIRTUAL, {"active": True})
+            if not matches(effect, target):
+                remaining = request["end"] - now
+                if (
+                    mode == "night"
+                    and request["end"] - request["at"] > 5
+                    and remaining > 0
+                ):
+                    self.call("POST", TOOLS, overlay(remaining, HOLD_SECONDS, 3))
+                    self.cover_until = request["end"] + HOLD_SECONDS + 3
+                    self.change_at = request["end"]
+                    self.current = key
+                    return
+                if mode in ("wake", "fallback") and remaining > HOLD_SECONDS:
+                    self.call(
+                        "POST",
+                        TOOLS,
+                        overlay(0, HOLD_SECONDS, remaining - HOLD_SECONDS),
+                    )
+                    self.cover_until = request["end"]
+                self.last_write = now
+                self.call("POST", EFFECTS, target)
+        self.current = key
+        self.change_at = None
+        # The virtual API cannot verify an overlay or both device outputs.
+        # Never mint a render acknowledgement: retain HA's guarded fallback.
+
+
+def main():
+    ROOT.mkdir(exist_ok=True)
+    controller = Controller()
+    while True:
+        try:
+            with (ROOT / "request.json").open("rb") as source:
+                controller.update(json.loads(source.read(2048)), time())
+        except FileNotFoundError:
+            pass
+        except (ValueError, TypeError, KeyError, OverflowError, OSError, HTTPException):
+            logging.getLogger(__name__).warning(
+                "Bedroom request unavailable; no render acknowledgement"
             )
-            weight = self.start_weight * (1.0 - mix) + target * mix
-        self.frame_weight = weight
-
-        frame = np.zeros((STAIRS + LOFT, 3))
-        if weight < 1.0:
-            self.day._render()
-            day = bedroom.day_pixels(self.day.get_pixels()).clip(0, 255)
-            frame += (1.0 - weight) * day
-        if weight > 0.0:
-            self.night._render()
-            night = self.night.get_pixels().clip(0, 255)
-            frame += weight * night
-        frame *= self.virtual.config["max_brightness"]
-        frame *= self.virtual._ledfx.config["global_brightness"]
-        self.frame = frame
-        return frame
-
-    def flush(self, frame):
-        # Control/calibration and shutdown frames must not bypass the mask or ack.
-        request = self.request
-        if frame is None or frame is not self.frame or request is None:
-            return
-        # The frame and request are paired by the virtual render lock. Consume the
-        # frame even if the driver raises, so no other caller can acknowledge it.
-        self.frame = None
-        destinations = {"off": (), "fallback": SEGMENTS[:1]}.get(request.mode, SEGMENTS)
-        tick = monotonic()
-        applied = True
-        for device_id, *_ in destinations:
-            # Nanoleaf TCP can block before the WLED dispatch.
-            if not 0 <= time() - request.observed <= STALE_AFTER:
-                return
-            device = self.virtual._ledfx.devices.get(device_id)
-            if (
-                device is None
-                or not device.is_active()
-                or device.priority_virtual is not self.virtual
-            ):
-                self.sent.pop(device_id, None)
-                applied = False
-                continue
-            # Let the pinned virtual's span mapping supply the reversal and
-            # destination indices exactly as for its normal flush.
-            segments = self.virtual._segments_by_device[device_id]
-            data = [
-                (frame[start:stop:step], first, last)
-                for start, stop, step, first, last in segments
-            ]
-            quantized = b"".join(
-                pixels.astype(np.uint8).tobytes() for pixels, _, _ in data
-            )
-            previous, sent_at = self.sent.get(device_id, (None, float("-inf")))
-            keepalive = device_id == "bedroom" and tick - sent_at >= WLED_KEEPALIVE
-            if previous != quantized or keepalive:
-                device.update_pixels(self.virtual.id, data)
-                self.sent[device_id] = quantized, tick
-            # Drivers with datagram output cannot prove physical delivery.
-            sender = getattr(device, "subdevice", None)
-            if not device.is_online() or (
-                sender is not None and not sender.is_online()
-            ):
-                self.sent.pop(device_id, None)
-                applied = False
-
-        now = time()
-        if applied:
-            self.applied_weight = self.frame_weight
-        if (
-            applied
-            and tick >= self.next_ack
-            and request.at <= now
-            and 0 <= now - request.observed <= STALE_AFTER
-        ):
-            self.next_ack = tick + ACK_INTERVAL
-            try:
-                write_ack(self.directory / "ack.json", request, now)
-            except OSError:
-                _LOGGER.warning(
-                    "Couldn't publish bedroom frame acknowledgement", exc_info=True
-                )
+            sleep(5)
+        sleep(1)
 
 
-def start(ledfx):
-    """Attach once, after LedFx has restored every other virtual unchanged."""
-    try:
-        RUNTIME.mkdir(exist_ok=True)
-    except OSError:
-        _LOGGER.warning(
-            "Couldn't create bedroom lighting runtime directory", exc_info=True
-        )
-        return
-
-    virtual = ledfx.virtuals.get(ROOM)
-    if not getattr(virtual, "_bedroom_managed", False):
-        _LOGGER.warning("Bedroom lighting requires an existing %s virtual", ROOM)
-        return
-    settings = virtual.virtual_cfg
-    if settings.get("active") is False:
-        _LOGGER.warning(
-            "Bedroom virtual is disabled in the existing LedFx configuration"
-        )
-        return
-
-    for device_id, _, end, _ in SEGMENTS:
-        device = ledfx.devices.get(device_id)
-        if device is None or device.pixel_count <= end or device.active_virtuals:
-            _LOGGER.warning(
-                "Bedroom lighting cannot exclusively use the existing %s device",
-                device_id,
-            )
-            return
-
-    try:
-        controller = BedroomController(virtual, settings)
-        # Install before set_effect starts the render thread. LedFx's ordinary
-        # startup transition isn't used by this virtual's own assembler.
-        virtual._bedroom_controller = controller
-        virtual.set_effect(controller.day)
-    except (KeyError, TypeError, ValueError, RuntimeError, Invalid):
-        virtual._bedroom_controller = None
-        _LOGGER.warning(
-            "Could not attach bedroom lighting to the existing virtual", exc_info=True
-        )
+if __name__ == "__main__":
+    main()
