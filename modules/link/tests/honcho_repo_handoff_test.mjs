@@ -138,6 +138,59 @@ for (const [kind, options] of [
   });
 }
 
+test(
+  "a recall slower than the first-turn budget is injected on a later turn",
+  { timeout: 10000 },
+  async (t) => {
+    // Virtual clock: route AbortSignal.timeout through the mocked setTimeout so
+    // any wall-clock budget is driven by tick() rather than real waits.
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.mock.method(AbortSignal, "timeout", (ms) => {
+      const controller = new AbortController();
+      setTimeout(
+        () => controller.abort(new DOMException("timed out", "TimeoutError")),
+        ms,
+      );
+      return controller.signal;
+    });
+    const decision = "Recent decision: keep the pilot private.";
+    let requested;
+    const called = new Promise((resolve) => (requested = resolve));
+    let complete;
+    const { contextHook, fetch } = await setup(t, {
+      respond: (_url, { signal }) =>
+        new Promise((resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason));
+          complete = () =>
+            resolve({ ok: true, json: async () => ({ content: decision }) });
+          requested();
+        }),
+    });
+
+    const first = contextEvent();
+    const firstTurn = contextHook(first);
+    await called;
+    t.mock.timers.tick(12000);
+    await firstTurn; // The first turn proceeds without history.
+    assert.deepEqual(first.system, [basePrompt]);
+
+    // The same scoped request is still running and completes at 15.6s, as
+    // observed against the live service.
+    t.mock.timers.tick(3600);
+    complete();
+    const later = contextEvent(["user", "assistant", "user"]);
+    await contextHook(later);
+
+    assert.equal(fetch.mock.callCount(), 1);
+    assertScopedRequest(fetch.mock.calls[0]);
+    assert.equal(later.system.length, 2);
+    assert.deepEqual(later.system[0], basePrompt);
+    assert.match(later.system[1].text, /^<honcho-repo-handoff>\n/);
+    assert.ok(later.system[1].text.includes(decision));
+    assert.deepEqual(first.system, [basePrompt], "no retroactive injection");
+  },
+);
+
 test("a rejected scoped request injects nothing and is not retried without scope", async (t) => {
   const { contextHook, fetch } = await setup(t);
   for (const event of [contextEvent(), contextEvent()]) {
