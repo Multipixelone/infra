@@ -25,13 +25,13 @@ DAY = {
         "gradient": gradient(
             [
                 (0, "0000CC"),
-                (15, "1000FF"),
-                (32, "4500FF"),
-                (48, "7800D4"),
-                (62, "73008D"),
-                (74, "C00024"),
+                (15, "4200E8"),
+                (32, "8000D8"),
+                (48, "A000AD"),
+                (62, "B80058"),
+                (74, "DF0010"),
                 (82, "F00000"),
-                (92, "4800A8"),
+                (92, "6500A8"),
                 (100, "0000CC"),
             ]
         ),
@@ -42,7 +42,7 @@ DAY = {
         # Stock additive background approximates the lifted floor, not the
         # nonlinear Day v2 curve. Brightness applies to the sum.
         "brightness": 0.65,
-        "background_color": "#2b008c",
+        "background_color": "#35008c",
         "background_brightness": 1.0,
     },
 }
