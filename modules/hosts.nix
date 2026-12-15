@@ -224,7 +224,7 @@ in
       roles = [ "laptop" ];
       description = "Apple Silicon MacBook (nix-darwin)";
       manufacturer = "Apple";
-      model = "MacBook Neo";
+      model = "MacBook Air M5";
       readmeRole = "Laptop";
       desktopWindowManager = "macOS";
       notes = "nix-darwin host";
