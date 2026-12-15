@@ -2,8 +2,23 @@
 # sensor.commute_alarm_status is REST-created by link, NEVER declared here.
 {
   configurations.nixos.iot.module =
-    { pkgs, ... }:
+    {
+      pkgs,
+      config,
+      lib,
+      ...
+    }:
     let
+      bedroom = config.bedroomLighting.enable or false;
+      acquire = if bedroom then "probe" else "take";
+      scene = command: {
+        service = "script.bedroom_lighting";
+        continue_on_error = true;
+        data = {
+          inherit command;
+          wake_at = facts + "{{ o.w }}";
+        };
+      };
       # Standard YAML InputText is native unknown on a genuinely new install.
       # HA's restore cache distinguishes that from any restored value.
       bootstrap =
@@ -90,14 +105,14 @@
         {% set raw = states('${ownerEntity}') %}
         {# Only explicit v1:{} is free; blank/unknown/corrupt fail closed. #}
         {% set o = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
-        {% set record = o is mapping and o.get('p') in ['take', 'held', 'release', 'released']
+        {% set record = o is mapping and o.get('p') in ['take', 'held', 'release', 'released'${lib.optionalString bedroom ", 'probe', 'link', 'unlink'"}]
            and o.get('w', -1) is number and o.get('w', -1) > 0
            and o.get('d', -1) is number and o.get('d', -1) > 0
            and o.get('s') is string and (not o.s or o.s | regex_match('^[a-f0-9]{32}$'))
            and o.get('o') is string and o.get('r') in ['on', 'off']
            and o.get('c', -1) is number and o.get('a', -1) is number %}
         {% set owner_valid = o is mapping and (o | count == 0 or record) %}
-        {% set owned = record and o.p in ['take', 'held', 'release'] %}
+        {% set owned = record and o.p in ['take', 'held', 'release'${lib.optionalString bedroom ", 'probe', 'link', 'unlink'"}] %}
         {% set bound = owned and window and sw == o.w and (not o.s or s.id == o.s) %}
         {% set ended = state_attr('sensor.commute_alarm_status', 'ended') %}
         {% set e = ended.get('wake') if ended is mapping else none %}
@@ -165,6 +180,21 @@
            and r.get('playback') == 'running' and state_attr('sensor.commute_alarm_status', 'audio_failed') is sameas false
            and 0 < sw <= ring_started <= checked <= obs and 0 <= now_ts - checked <= ${toString timing.statusMaxAgeSeconds}
            and ((s.phase == 'window' and now_ts < sd) or (s.phase == 'final' and now_ts >= sd)) %}
+        ${lib.optionalString bedroom ''
+          {% set raw_scene = states('input_text.bedroom_lighting_request') %}
+          {% set scene = raw_scene[3:] | from_json(none) if raw_scene.startswith('v1:') else none %}
+          {% set stopped = owned and scene is mapping and scene.get('mode') == 'off'
+             and scene.get('at', -1) | float(-1) >= o.a | int %}
+          {% set safety = safety or stopped %}
+          {% set ack = state_attr('sensor.bedroom_lighting_ack', 'observed') %}
+          {% set rendered = owned and scene is mapping and scene.get('mode') == 'wake'
+             and scene.get('end') == o.w and scene.get('id') is string
+             and scene.id | regex_match('^[a-f0-9]{32}$')
+             and states('sensor.bedroom_lighting_ack') == scene.id
+             and state_attr('sensor.bedroom_lighting_ack', 'mode') == 'wake'
+             and ack is number and ack >= o.a and 0 <= now_ts - ack <= 25
+             and states('select.fairy_lights_live_override') == '0' %}
+        ''}
         {% set token = s.id ~ ':' ~ r.id ~ ':' ~ s.phase if ringing else "" %}
         {% set phone_raw = states('${phoneEntity}') %}
         {% set pc = phone_raw[3:] | from_json({}) if phone_raw.startswith('v1:') else {} %}
@@ -377,16 +407,49 @@
                 {
                   conditions = [
                     (condition ''
-                      {{ owned and o.p != 'release' and (safety or desktop_done or terminal_match
+                      {{ owned and ${
+                        if bedroom then "o.p not in ['release', 'unlink']" else "o.p != 'release'"
+                      } and (safety or desktop_done or terminal_match
                          or (window and (sw != o.w or (o.s and s.id != o.s)))
                          or (fresh and not window and not o.s and wake > 0 and deadline > 0
                              and (wake != o.w or deadline != o.d))) }}
                     '')
                   ];
-                  sequence = [ (setOwner "dict(o, p='release')") ];
+                  sequence = [
+                    (setOwner (
+                      if bedroom then
+                        "dict(o, p=('unlink' if o.p in ['probe','link'] else 'release'), f=(now_ts >= o.w))"
+                      else
+                        "dict(o, p='release')"
+                    ))
+                  ];
                 }
               ];
             }
+          ]
+          ++ lib.optionals bedroom [
+            # A probe/Link lease never touched WLED controls. Do not restore
+            # a stale snapshot over an independent control change.
+            {
+              choose = [
+                {
+                  conditions = [ (condition "{{ owned and o.p in ['unlink', 'release'] }}") ];
+                  sequence = [
+                    (scene (facts + "{{ 'finish' if o.get('f', now_ts >= o.w) else 'cancel' }}"))
+                    {
+                      choose = [
+                        {
+                          conditions = [ (condition "{{ owned and o.p == 'unlink' }}") ];
+                          sequence = [ (setOwner "dict(o, p='released')") ];
+                        }
+                      ];
+                    }
+                  ];
+                }
+              ];
+            }
+          ]
+          ++ [
             {
               choose = [
                 {
@@ -430,7 +493,7 @@
                          and '2' in (state_attr('select.fairy_lights_live_override', 'options') or [])
                          and states('switch.fairy_lights_sync_receive') in ['on', 'off']
                          and states('light.fairy_lights') in ['on', 'off']
-                         and (dict(p='take', w=target_w, d=target_d, s=target_s,
+                         and (dict(p='${acquire}', w=target_w, d=target_d, s=target_s,
                               o=states('select.fairy_lights_live_override'), r=states('switch.fairy_lights_sync_receive'),
                               c=done, a=now_ts) | to_json | length) <= 252 }}
                     '')
@@ -438,11 +501,55 @@
                   sequence = [
                     # Snapshot BOTH controls before takeover; p=take survives
                     # interruption between any of the following service calls.
-                    (setOwner "dict(p='take', w=target_w, d=target_d, s=target_s, o=states('select.fairy_lights_live_override'), r=states('switch.fairy_lights_sync_receive'), c=done, a=now_ts)")
+                    (setOwner "dict(p='${acquire}', w=target_w, d=target_d, s=target_s, o=states('select.fairy_lights_live_override'), r=states('switch.fairy_lights_sync_receive'), c=done, a=now_ts)")
                   ];
                 }
               ];
             }
+          ]
+          ++ lib.optionals bedroom [
+            # Never wait inside the phone executor. Allow one idle poll plus
+            # acknowledgement latency, but never wait past first ring.
+            {
+              choose = [
+                {
+                  conditions = [
+                    (condition "{{ owned and o.p == 'probe' and not safety and eligible and target_w == o.w }}")
+                  ];
+                  sequence = [ (scene "wake") ];
+                }
+              ];
+            }
+            {
+              choose = [
+                {
+                  conditions = [ (condition "{{ owned and o.p == 'probe' and rendered and not safety }}") ];
+                  sequence = [ (setOwner "dict(o, p='link')") ];
+                }
+                {
+                  conditions = [
+                    (condition ''
+                      {{ owned and not safety and not rendered and eligible and target_w == o.w
+                         and (o.p == 'link' or (o.p == 'probe' and
+                           (now_ts >= o.w or now_ts - o.a >= 45 or not (scene is mapping and scene.get('mode') == 'wake' and scene.get('end') == o.w)))) }}
+                    '')
+                  ];
+                  sequence = [ (setOwner "dict(o, p='take')") ];
+                }
+              ];
+            }
+            {
+              choose = [
+                {
+                  conditions = [
+                    (condition "{{ owned and o.p in ['take','held'] and not safety and not (scene is mapping and scene.get('mode') == 'fallback' and scene.get('end') == o.w) }}")
+                  ];
+                  sequence = [ (scene "fallback") ];
+                }
+              ];
+            }
+          ]
+          ++ [
             {
               choose = [
                 {

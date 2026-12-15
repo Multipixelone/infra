@@ -35,6 +35,7 @@ _: {
     # _module.args — the catalog-derived HA grids. We splice Finn's personal
     # reorder grid (dashboardCardsByOwner."Finn") into his existing view below.
     {
+      config ? { },
       pkgs,
       lib,
       roomieorderButtons,
@@ -42,6 +43,7 @@ _: {
     }:
     let
       yamlFormat = pkgs.formats.yaml { };
+      bedroomLighting = config.bedroomLighting.enable or false;
 
       # Finn's personal reorder grid (owner-tagged catalog items, kept OFF the
       # shared Reorder dashboard). `or null` so this evaluates safely before any
@@ -228,6 +230,18 @@ _: {
           action = "perform-action";
           perform_action = "scene.turn_on";
           target.entity_id = scene;
+        };
+      };
+
+      bedroomSceneCard = name: icon: color: command: {
+        type = "custom:mushroom-template-card";
+        primary = name;
+        inherit icon;
+        icon_color = color;
+        tap_action = {
+          action = "perform-action";
+          perform_action = "script.bedroom_lighting";
+          data = { inherit command; };
         };
       };
 
@@ -1093,9 +1107,16 @@ _: {
                     content = "All off";
                     tap_action = {
                       action = "perform-action";
-                      perform_action = "light.turn_off";
-                      target.entity_id = "all";
-                    };
+                    }
+                    // (
+                      if bedroomLighting then
+                        { perform_action = "script.bedroom_lighting_all_off"; }
+                      else
+                        {
+                          perform_action = "light.turn_off";
+                          target.entity_id = "all";
+                        }
+                    );
                   }
                   {
                     type = "entity";
@@ -1503,6 +1524,10 @@ _: {
                     name = "Overhead";
                     icon = "mdi:ceiling-light-outline";
                   })
+                ]
+                ++ lib.optionals bedroomLighting [
+                  (bedroomSceneCard "Day" "mdi:weather-sunny" "amber" "day")
+                  (bedroomSceneCard "Night" "mdi:weather-night" "indigo" "night")
                 ];
               }
               {

@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True
 from commute_controls_test import ROOT, add_ha_package
 
 
-def capture(nixpkgs):
+def capture(nixpkgs, *, bedroom=False):
     """Merge the actual contributing modules, not Python copies of their logic."""
     with tempfile.TemporaryDirectory(
         prefix="commute-input-", dir="/tmp/opencode"
@@ -61,6 +61,9 @@ def capture(nixpkgs):
                   }) [ "services" "systemd" "environment" "networking" "age" ]);
                 }
                 home dashboard
+                (import (ROOT + "/modules/bedroom-lighting.nix")).configurations.nixos.iot.module
+                (import (ROOT + "/modules/iot/bedroom-lighting.nix")).configurations.nixos.iot.module
+                { bedroomLighting.enable = BEDROOM; }
                 (import (ROOT + "/modules/iot/meds-reminder.nix")).configurations.nixos.iot.module
                 (import (ROOT + "/modules/iot/commutecompass-alarm.nix")).configurations.nixos.iot.module
                 (if builtins.pathExists (ROOT + "/modules/iot/commutecompass-wake-window.nix") then
@@ -86,6 +89,7 @@ def capture(nixpkgs):
               (cfg.services.home-assistant.customComponents or []));
           }
         """.replace("NIXPKGS", nixpkgs)
+            .replace("BEDROOM", json.dumps(bedroom))
             .replace("PRIVATE", json.dumps(tmp))
             .replace("ROOT", str(ROOT))
         )
@@ -102,6 +106,10 @@ def capture(nixpkgs):
         # Realise the actual generated custom components (local runCommand only).
         generated["customComponents"] = []
         for drv in generated.pop("customComponentDrvs"):
+            if bedroom:
+                # This lane seeds the wake ledger explicitly, without building
+                # the first-install bootstrap component.
+                continue
             out = subprocess.run(  # noqa: PLW1510 - returncode is checked explicitly
                 ["nix-store", "--realise", drv],
                 cwd=ROOT,
@@ -565,8 +573,9 @@ def main():
     add_ha_package(args.ha_package)
     from homeassistant.const import __version__
 
-    assert __version__ == "2026.10.2", __version__
-    generated = capture(args.nixpkgs)
+    bedroom = bool(args.test) and all(t.startswith("test_bedroom_") for t in args.test)
+    assert __version__ == ("2026.11.3" if bedroom else "2026.10.2"), __version__
+    generated = capture(args.nixpkgs, bedroom=bedroom)
     assert generated["hassVersion"] == __version__
     print(f"HA {__version__}: {args.ha_package}")
     if args.capture_only:
@@ -1051,6 +1060,123 @@ def run_tests(generated, selected=(), excluded=()):
             )
             await runtime.set("switch.fairy_lights_sync_receive", "on")
             await runtime.set("light.fairy_lights", "off")
+
+        def bedroom_request(self, runtime):
+            raw = runtime.state("input_text.bedroom_lighting_request")
+            self.assertTrue(raw.startswith("v1:"), raw)
+            return json.loads(raw[3:])
+
+        async def test_bedroom_wake(self):
+            async with Runtime(generated) as runtime:
+                await self.window(runtime)
+                await runtime.set(
+                    "select.fairy_lights_live_override",
+                    "0",
+                    {"options": ["0", "1", "2"]},
+                )
+                await runtime.run("commute_alarm_reconcile")
+                request = self.bedroom_request(runtime)
+                self.assertEqual(request["mode"], "wake")
+                self.assertEqual(request["end"] - request["at"], 600)
+                self.assertEqual(self.owner(runtime)["p"], "probe")
+                for identity, age in [
+                    ("f" * 32, 0),
+                    (request["id"], 26),
+                    (request["id"], -1),
+                    (request["id"], 0),
+                ]:
+                    await runtime.set(
+                        "sensor.bedroom_lighting_ack",
+                        identity,
+                        {
+                            "mode": "wake",
+                            "observed": runtime.now.timestamp() - age,
+                        },
+                    )
+                    await runtime.run("commute_alarm_reconcile")
+                    expected = (
+                        "link" if identity == request["id"] and age == 0 else "probe"
+                    )
+                    self.assertEqual(self.owner(runtime)["p"], expected)
+                    self.assertFalse(runtime.calls)
+                runtime.now += timedelta(seconds=26)
+                await runtime.run("commute_alarm_reconcile")
+                self.assertEqual(self.owner(runtime)["p"], "held")
+                self.assertEqual(self.bedroom_request(runtime)["mode"], "fallback")
+                self.assertEqual(
+                    runtime.state("select.fairy_lights_live_override"), "2"
+                )
+                self.assertEqual(
+                    runtime.state("switch.fairy_lights_sync_receive"), "off"
+                )
+                self.assertEqual(runtime.calls[-1][2]["transition"], 574)
+                await runtime.set("input_boolean.commute_alarm_enabled", "off")
+                await runtime.run("commute_alarm_reconcile")
+                self.assertEqual(self.owner(runtime)["p"], "released")
+                self.assertEqual(
+                    runtime.state("select.fairy_lights_live_override"), "0"
+                )
+                self.assertEqual(
+                    runtime.state("switch.fairy_lights_sync_receive"), "on"
+                )
+
+        async def test_bedroom_finish_and_off(self):
+            for stop in (False, True):
+                async with Runtime(generated) as runtime:
+                    await self.window(runtime, 60)
+                    await runtime.run("bedroom_lighting", command="night")
+                    await runtime.run("commute_alarm_reconcile")
+                    request = self.bedroom_request(runtime)
+                    self.assertEqual(request["mode"], "wake")
+                    await runtime.run("bedroom_lighting", command="night")
+                    self.assertEqual(self.bedroom_request(runtime), request)
+                    if stop:
+                        await runtime.run("bedroom_lighting", command="off")
+                    else:
+                        runtime.now += timedelta(seconds=60)
+                        await runtime.set(
+                            "input_text.commute_alarm_window_done_utc",
+                            runtime.now.isoformat(),
+                        )
+                    await runtime.run("commute_alarm_reconcile")
+                    await runtime.run("commute_alarm_reconcile")
+                    self.assertEqual(self.owner(runtime)["p"], "released")
+                    self.assertEqual(
+                        self.bedroom_request(runtime)["mode"], "off" if stop else "day"
+                    )
+                    self.assertFalse(
+                        runtime.calls, "unmodified WLED controls were restored"
+                    )
+
+        async def test_bedroom_schedule(self):
+            from zoneinfo import ZoneInfo
+
+            from homeassistant.util import dt
+
+            async with Runtime(generated) as runtime:
+                runtime.stack.enter_context(
+                    patch.object(dt, "DEFAULT_TIME_ZONE", ZoneInfo("America/New_York"))
+                )
+                await runtime.set("input_text.commute_alarm_light_owner", "v1:{}")
+                runtime.now = datetime(2026, 11, 1, 4, 59, tzinfo=UTC)
+                await runtime.run("bedroom_lighting", command="day")
+                runtime.now += timedelta(minutes=1)
+                await runtime.run("bedroom_lighting", command="tick")
+                night = self.bedroom_request(runtime)
+                self.assertEqual(night["mode"], "night")
+                self.assertEqual(night["end"] - night["at"], 1800)
+                runtime.now += timedelta(minutes=1)
+                await runtime.run("bedroom_lighting", command="day")
+                day = self.bedroom_request(runtime)
+                self.assertEqual(day["mode"], "day")
+                for minutes in (1, 59, 600):
+                    runtime.now += timedelta(minutes=minutes)
+                    await runtime.run("bedroom_lighting", command="tick")
+                    self.assertEqual(self.bedroom_request(runtime), day)
+                await runtime.run("bedroom_lighting", command="off")
+                runtime.now = datetime(2026, 11, 2, 6, tzinfo=UTC)
+                await runtime.run("bedroom_lighting", command="tick")
+                self.assertEqual(self.bedroom_request(runtime)["mode"], "off")
 
         async def test_effective_link_ha_timing_contract_and_light_boundary(self):
             async with Runtime(generated) as runtime:
@@ -3352,7 +3478,11 @@ def run_tests(generated, selected=(), excluded=()):
                     "1970-01-01T00:00:00+00:00",
                 )
 
-    names = list(selected) or unittest.defaultTestLoader.getTestCaseNames(Cases)
+    names = list(selected) or [
+        name
+        for name in unittest.defaultTestLoader.getTestCaseNames(Cases)
+        if not name.startswith("test_bedroom_")
+    ]
     suite = unittest.TestSuite(Cases(name) for name in names if name not in excluded)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     if not result.wasSuccessful():

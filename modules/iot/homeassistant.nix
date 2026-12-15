@@ -138,6 +138,8 @@
         "{% set rows = ns.rows | sort(attribute='mins') %}"
       ];
 
+      bedroomLighting = config.bedroomLighting.enable or false;
+
       # ── YAML generation ─────────────────────────────────────────────────
       yamlFormat = pkgs.formats.yaml { };
 
@@ -1369,7 +1371,7 @@
                   {% set raw = states('input_text.commute_alarm_light_owner') %}
                   {% set o = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
                   {{ is_state('binary_sensor.commute_alarm_lights_owned', 'off')
-                     and o is mapping and (o | count == 0 or o.get('p') == 'released') }}
+                     and o is mapping and (o | count == 0 or o.get('p') == 'released')${lib.optionalString bedroomLighting " and false"} }}
                 '';
               }
               {
@@ -1576,7 +1578,7 @@
                                   {% set raw = states('input_text.commute_alarm_light_owner') %}
                                   {% set o = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
                                   {{ is_state('binary_sensor.commute_alarm_lights_owned', 'off')
-                                     and o is mapping and (o | count == 0 or o.get('p') == 'released') }}
+                                     and o is mapping and (o | count == 0 or o.get('p') == 'released')${lib.optionalString bedroomLighting " and false"} }}
                                 '';
                               }
                               {
@@ -1599,7 +1601,7 @@
                               {% set raw = states('input_text.commute_alarm_light_owner') %}
                               {% set o = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
                               {{ is_state('binary_sensor.commute_alarm_lights_owned', 'off')
-                                 and o is mapping and (o | count == 0 or o.get('p') == 'released') }}
+                                 and o is mapping and (o | count == 0 or o.get('p') == 'released')${lib.optionalString bedroomLighting " and false"} }}
                             '';
                           }
                           {
@@ -1676,7 +1678,7 @@
                                   {% set raw = states('input_text.commute_alarm_light_owner') %}
                                   {% set o = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
                                   {{ is_state('binary_sensor.commute_alarm_lights_owned', 'off')
-                                     and o is mapping and (o | count == 0 or o.get('p') == 'released') }}
+                                     and o is mapping and (o | count == 0 or o.get('p') == 'released')${lib.optionalString bedroomLighting " and false"} }}
                                 '';
                               }
                               {
@@ -1699,7 +1701,7 @@
                               {% set raw = states('input_text.commute_alarm_light_owner') %}
                               {% set o = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
                               {{ is_state('binary_sensor.commute_alarm_lights_owned', 'off')
-                                 and o is mapping and (o | count == 0 or o.get('p') == 'released') }}
+                                 and o is mapping and (o | count == 0 or o.get('p') == 'released')${lib.optionalString bedroomLighting " and false"} }}
                             '';
                           }
                           {
@@ -1759,7 +1761,7 @@
                               {% set raw = states('input_text.commute_alarm_light_owner') %}
                               {% set o = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
                               {{ is_state('binary_sensor.commute_alarm_lights_owned', 'off')
-                                 and o is mapping and (o | count == 0 or o.get('p') == 'released') }}
+                                 and o is mapping and (o | count == 0 or o.get('p') == 'released')${lib.optionalString bedroomLighting " and false"} }}
                             '';
                           }
                           {
@@ -1782,7 +1784,7 @@
                           {% set raw = states('input_text.commute_alarm_light_owner') %}
                           {% set o = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
                           {{ is_state('binary_sensor.commute_alarm_lights_owned', 'off')
-                             and o is mapping and (o | count == 0 or o.get('p') == 'released') }}
+                             and o is mapping and (o | count == 0 or o.get('p') == 'released')${lib.optionalString bedroomLighting " and false"} }}
                         '';
                       }
                       {
@@ -1821,14 +1823,20 @@
                 state = "off";
               }
             ];
-            action = [
-              {
-                service = "light.turn_off";
-                target = {
-                  entity_id = "all";
-                };
+            action =
+              lib.optional bedroomLighting {
+                service = "script.bedroom_lighting";
+                data.command = "off";
+                continue_on_error = true;
               }
-            ];
+              ++ [
+                {
+                  service = "light.turn_off";
+                  target = {
+                    entity_id = "all";
+                  };
+                }
+              ];
           }
 
           # ── Living Room: media lighting ─────────────────────────────────
