@@ -1,6 +1,4 @@
 {
-  # One switch for both hosts. Leave the provisional palettes and transport
-  # disconnected until visual review and coordinated activation.
   configurations.nixos =
     let
       bedroom =
@@ -10,7 +8,13 @@
         };
     in
     {
-      link.module = bedroom;
-      iot.module = bedroom;
+      link.module = {
+        imports = [ bedroom ];
+        bedroomLighting.enable = true;
+      };
+      iot.module = {
+        imports = [ bedroom ];
+        bedroomLighting.enable = true;
+      };
     };
 }

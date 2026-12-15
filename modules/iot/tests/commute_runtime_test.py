@@ -63,7 +63,7 @@ def capture(nixpkgs, *, bedroom=False):
                 home dashboard
                 (import (ROOT + "/modules/bedroom-lighting.nix")).configurations.nixos.iot.module
                 (import (ROOT + "/modules/iot/bedroom-lighting.nix")).configurations.nixos.iot.module
-                { bedroomLighting.enable = BEDROOM; }
+                { bedroomLighting.enable = lib.mkForce BEDROOM; }
                 (import (ROOT + "/modules/iot/meds-reminder.nix")).configurations.nixos.iot.module
                 (import (ROOT + "/modules/iot/commutecompass-alarm.nix")).configurations.nixos.iot.module
                 (if builtins.pathExists (ROOT + "/modules/iot/commutecompass-wake-window.nix") then
