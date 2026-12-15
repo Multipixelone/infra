@@ -24,6 +24,15 @@ class BedroomTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bedroom.day_config({**ROOM, **change})
 
+    def test_provisional_day_curve(self):
+        samples = np.array([[0, 0, 0], [22.5, 0, 0], [45, 0, 15], [0, 0, 255]])
+        np.testing.assert_allclose(bedroom.day_pixels(samples), [
+            [0.31 * 91, 0, 91],
+            np.array([0.655, 0, 0.5]) * (91 + 164 * (22.5 / 255) ** 0.65),
+            np.array([1, 0, 1 / 3]) * (91 + 164 * (45 / 255) ** 0.65),
+            [0, 0, 255],
+        ])
+
     def test_night(self):
         night = np.stack(list(frames("blue", 0.025, "night", 0)))
         self.assertEqual(night.shape, (301, 140, 3))

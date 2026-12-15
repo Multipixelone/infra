@@ -45,6 +45,17 @@ def day_config(room, palette="blue"):
     return {**original, "gradient": f"linear-gradient(90deg, {', '.join(stops)})"}
 
 
+def day_pixels(pixels):
+    """Lift shadows toward indigo and compress peak intensity, not hue."""
+    peak = pixels.max(axis=-1, keepdims=True)
+    # A dark pixel borrows the background hue. As Melt brightens, its own
+    # hue takes over. Only the room's Day layer gets this transfer curve.
+    hue = np.divide(pixels, peak, out=np.zeros_like(pixels, dtype=float), where=peak > 0)
+    mix = np.minimum(peak / 45, 1.0)
+    color = mix * hue + (1 - mix) * np.array([0.31, 0.0, 1.0])
+    return color * (91 + 164 * (peak / 255) ** 0.65)
+
+
 class BedroomNight(Effect):
     """Non-audio effect. Never blur across the stairs/loft boundary."""
 

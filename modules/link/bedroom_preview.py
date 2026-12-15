@@ -23,6 +23,7 @@ from bedroom import (
     STAIRS,
     BedroomNight,
     day_config,
+    day_pixels,
     night_config,
 )
 
@@ -64,7 +65,7 @@ def frames(palette, level, mode, bass):
                 night.render()
                 # Accelerated visual target, not a simulation of REST handoff timing.
                 weight = {"day": 0, "night": 1, "fade": seconds / 20, "wake": 1 - seconds / 20}[mode]
-                yield (1 - weight) * day.get_pixels() + weight * night.get_pixels()
+                yield (1 - weight) * day_pixels(day.get_pixels()) + weight * night.get_pixels()
         finally:
             day.deactivate()
             night.deactivate()
