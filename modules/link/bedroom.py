@@ -36,7 +36,7 @@ DAY = {
             ]
         ),
         "speed": 0.2,
-        "reactivity": 0.3,
+        "reactivity": 0.8,
         "gradient_roll": 0.15,
         "blur": 0.6,
         # Stock additive background approximates the lifted floor, not the

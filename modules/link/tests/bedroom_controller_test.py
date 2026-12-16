@@ -17,6 +17,10 @@ def request(mode, at, end, now):
     return {"id": "a" * 32, "mode": mode, "at": at, "end": end, "observed": now}
 
 
+def day_effect(reactivity, **config):
+    return {**DAY, "config": {**DAY["config"], "reactivity": reactivity, **config}}
+
+
 class ControllerTest(unittest.TestCase):
     def setUp(self):
         self.room = {
@@ -126,15 +130,28 @@ class ControllerTest(unittest.TestCase):
         self.observe(137)
         self.assertFalse(self.ack.exists())
 
+    def test_legacy_day_does_not_acknowledge_wake(self):
+        self.setUpEvidence()
+        self.room["effect"] = day_effect(0.3)
+        self.observe(139)
+        self.assertFalse(self.ack.exists())
+
     def test_long_night(self):
-        for now in range(100, 2000):
-            self.controller.update(request("night", 100, 1900, now), now)
-        self.assertEqual(len(self.calls), 2)
-        self.assertEqual(self.calls[0][:2], ("POST", "/api/virtuals_tools/room-lights"))
-        self.assertEqual(self.calls[0][2]["ramp"], 1800000)
-        self.assertEqual(
-            self.calls[1], ("POST", "/api/virtuals/room-lights/effects", NIGHT)
-        )
+        for reactivity in (0.8, 0.3):
+            with self.subTest(reactivity=reactivity):
+                self.room["effect"] = day_effect(reactivity)
+                self.calls.clear()
+                controller = Controller(self.controller.call)
+                for now in range(100, 2000):
+                    controller.update(request("night", 100, 1900, now), now)
+                self.assertEqual(len(self.calls), 2)
+                self.assertEqual(
+                    self.calls[0][:2], ("POST", "/api/virtuals_tools/room-lights")
+                )
+                self.assertEqual(self.calls[0][2]["ramp"], 1800000)
+                self.assertEqual(
+                    self.calls[1], ("POST", "/api/virtuals/room-lights/effects", NIGHT)
+                )
 
     def test_wake_then_fallback_does_not_restart(self):
         self.room["effect"] = NIGHT
@@ -144,6 +161,7 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual(self.calls[0][1], TOOLS)
         self.assertEqual(self.calls[0][2]["fade"] + self.calls[0][2]["hold"], 600000)
         self.assertEqual(self.calls[1], ("POST", EFFECTS, DAY))
+        self.assertEqual(self.calls[1][2]["config"]["reactivity"], 0.8)
 
     def test_manual_cancels_pending_night(self):
         self.controller.update(request("night", 100, 1900, 100), 100)
@@ -168,6 +186,8 @@ class ControllerTest(unittest.TestCase):
             ("streaming", True),
             ("segments", SEGMENTS[::-1]),
             ("effect", {"type": "other"}),
+            ("effect", day_effect(0.3, brightness=0.5)),
+            ("effect", day_effect(0.8, brightness=0.5)),
         ]:
             original = self.room[key]
             self.room[key] = value

@@ -18,6 +18,7 @@ ROOT = Path("/run/user/1000/bedroom-lighting")
 VIRTUAL = "/api/virtuals/" + ROOM
 EFFECTS = VIRTUAL + "/effects"
 TOOLS = "/api/virtuals_tools/" + ROOM
+PREVIOUS_DAY = {**DAY, "config": {**DAY["config"], "reactivity": 0.3}}
 
 
 def api(method, path, body=None):
@@ -204,11 +205,8 @@ class Controller:
         effect = room["effect"]
         if not (
             matches(effect, NIGHT)
-            or (
-                effect["type"] == "melt"
-                and effect["config"]["speed"] == 0.2
-                and effect["config"]["reactivity"] == 0.3
-            )
+            or matches(effect, DAY)
+            or matches(effect, PREVIOUS_DAY)
         ):
             raise ValueError("Unexpected room effect")
         return room
