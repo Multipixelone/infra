@@ -149,9 +149,11 @@ class ControllerTest(unittest.TestCase):
                     self.calls[0][:2], ("POST", "/api/virtuals_tools/room-lights")
                 )
                 self.assertEqual(self.calls[0][2]["ramp"], 1800000)
+                self.assertEqual(self.calls[0][2]["brightness"], 0.01)
                 self.assertEqual(
                     self.calls[1], ("POST", "/api/virtuals/room-lights/effects", NIGHT)
                 )
+                self.assertEqual(self.calls[1][2]["config"]["brightness"], 0.01)
 
     def test_wake_then_fallback_does_not_restart(self):
         self.room["effect"] = NIGHT

@@ -15,7 +15,7 @@ class StockTest(unittest.TestCase):
         night = np.stack(list(frames("night")))
         np.testing.assert_array_equal(night, list(frames("night", 0)))
         self.assertEqual(night.shape, (301, 140, 3))
-        self.assertLessEqual(night.max(), 6.38)
+        self.assertLessEqual(night.max(), 2.55 + 1e-6)
         self.assertGreater(np.ptp(night[:, 7:], axis=0).max(), 0.1)
         self.assertFalse(night[:, :, 1].any())
 
