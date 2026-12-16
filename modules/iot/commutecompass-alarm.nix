@@ -312,7 +312,7 @@
               selector.text = { };
             };
             manual_snoozes = {
-              description = "Optional integer 0–12; final minus first must be count × 390 seconds. Omitted/empty clears policy.";
+              description = "Optional integer 0–12; final minus first must be count × ${toString timing.manualSnoozeCycleSeconds} seconds. Omitted/empty clears policy.";
               selector.number = {
                 min = 0;
                 max = timing.manualSnoozesMax;

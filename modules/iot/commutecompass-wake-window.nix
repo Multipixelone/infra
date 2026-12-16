@@ -385,9 +385,7 @@
                           actions = facts + ''
                             {% set buttons = namespace(items=[]) %}
                             {% if s.phase == 'window' and now_ts < sd %}
-                              {% set buttons.items = buttons.items + [{'action': 'CC_SNOOZE:' ~ token, 'title': ('Snooze ${toString timing.windowSnoozeMinutes} min' if sd - sw == ${
-                                toString (timing.firstAlarmLeadMinutes * 60)
-                              } else 'Snooze')}] %}
+                              {% set buttons.items = buttons.items + [{'action': 'CC_SNOOZE:' ~ token, 'title': 'Snooze ${toString timing.windowSnoozeMinutes} min'}] %}
                             {% endif %}
                             {# Meds remains available in final; only Snooze is window-only. #}
                             {% if is_state('input_boolean.morning_meds_taken', 'off') %}

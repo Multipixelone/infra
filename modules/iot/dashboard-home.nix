@@ -432,10 +432,7 @@ _: {
                     primary='Dismiss at desktop', secondary='Stop and snooze are off after leave time',
                     icon='mdi:monitor', icon_color='orange')] -%}
             {%- elif phase == 'window' and running -%}
-              {%- set ns.cards = ns.cards + [dict(type='button', name=('Snooze ${toString commuteAlarm.windowSnoozeMinutes} min'
-                    if sd - sw == ${
-                      toString (commuteAlarm.firstAlarmLeadMinutes * 60)
-                    } else 'Snooze'), icon='mdi:alarm-snooze',
+              {%- set ns.cards = ns.cards + [dict(type='button', name='Snooze ${toString commuteAlarm.windowSnoozeMinutes} min', icon='mdi:alarm-snooze',
                     tap_action=dict(action='perform-action', perform_action='script.commute_alarm_reconcile',
                                     data=dict(request='CC_SNOOZE:' ~ session.id ~ ':' ~ ring.id ~ ':window')),
                     hold_action=dict(action='none'), double_tap_action=dict(action='none'))] -%}
