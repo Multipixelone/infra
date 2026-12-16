@@ -321,7 +321,7 @@ _: {
       #     audio_failed false, original_at <= started_at <= checked_at <=
       #     observed_at and checked_at itself fresh (starting/stopped/failed
       #     never count);
-      #   - window: "Snooze 5 min" only, sent as the token
+      #   - window: snooze only, sent as the token
       #     CC_SNOOZE:<session.id>:<ring.id>:window to script.commute_alarm_reconcile,
       #     which re-checks identity/playback/time when pressed — a card
       #     rendered earlier cannot snooze a newer ring or a final. Never Stop
@@ -432,7 +432,10 @@ _: {
                     primary='Dismiss at desktop', secondary='Stop and snooze are off after leave time',
                     icon='mdi:monitor', icon_color='orange')] -%}
             {%- elif phase == 'window' and running -%}
-              {%- set ns.cards = ns.cards + [dict(type='button', name='Snooze 5 min', icon='mdi:alarm-snooze',
+              {%- set ns.cards = ns.cards + [dict(type='button', name=('Snooze ${toString commuteAlarm.windowSnoozeMinutes} min'
+                    if sd - sw == ${
+                      toString (commuteAlarm.firstAlarmLeadMinutes * 60)
+                    } else 'Snooze'), icon='mdi:alarm-snooze',
                     tap_action=dict(action='perform-action', perform_action='script.commute_alarm_reconcile',
                                     data=dict(request='CC_SNOOZE:' ~ session.id ~ ':' ~ ring.id ~ ':window')),
                     hold_action=dict(action='none'), double_tap_action=dict(action='none'))] -%}

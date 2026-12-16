@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline regression lane against generated Nix values and HA 2026.10.2.
+"""Offline regression lane against generated Nix values and HA 2026.11.3.
 
 See README.md in this directory for the reproducible invocation. No daemon, HA
 server, private config, or device is contacted. Only synthetic link TOML is read.
@@ -30,7 +30,11 @@ def capture(nixpkgs, *, bedroom=False):
         private = Path(tmp) / "commutecompass"
         private.mkdir()
         # No real origin or credentials, even in captured output/error messages.
-        (private / "config.toml").write_text("[alarm]\nenabled = false\n")
+        # Seed the old cadence to test Link's overrides and legacy passthrough.
+        (private / "config.toml").write_text(
+            "[alarm]\nenabled = false\nsnooze_minutes = 6.5\n"
+            "[alarm.window]\nfirst_alarm_lead_minutes = 60\nsnooze_minutes = 6.5\n"
+        )
         expr = (
             r"""
           let
@@ -233,9 +237,10 @@ class Runtime:
 
         # With a restore file, HA and the bootstrap read the same real store.
         await restore_state.async_load(self.hass, load_empty=self.restore_file is None)
+        restore_data = restore_state.async_get(self.hass)
         for entity, value in self.restored.items():
-            restore_state.async_get(self.hass).last_states[entity] = (
-                restore_state.StoredState(State(entity, value), None, self.now)
+            restore_data.last_states_by_entity_id[entity] = restore_state.StoredState(
+                State(entity, value), None, self.now
             )
         # Real helper integrations provide validation, state writes, service calls,
         # input_button timestamps and restore behavior. Do not fake these services.
@@ -519,12 +524,14 @@ def status(
     session="a" * 32,
     ring="b" * 32,
     state="ringing",
+    *,
+    deadline=None,
     **extra,
 ):
     def iso(value):
         return value.isoformat(timespec="seconds").replace("+00:00", "Z")
 
-    deadline = now + timedelta(hours=1)
+    deadline = deadline or now + timedelta(minutes=40)
     attributes = {
         "schema": 1,
         "observed_at": iso(now),
@@ -574,7 +581,7 @@ def main():
     from homeassistant.const import __version__
 
     bedroom = bool(args.test) and all(t.startswith("test_bedroom_") for t in args.test)
-    assert __version__ == ("2026.11.3" if bedroom else "2026.10.2"), __version__
+    assert __version__ == "2026.11.3", __version__
     generated = capture(args.nixpkgs, bedroom=bedroom)
     assert generated["hassVersion"] == __version__
     print(f"HA {__version__}: {args.ha_package}")
@@ -620,9 +627,9 @@ def run_tests(generated, selected=(), excluded=()):
                 }
 
             held = (
-                'v1:{"p":"held","w":1793790000,"d":1793793600,"s":"'
+                'v1:{"p":"held","w":1793791200,"d":1793793600,"s":"'
                 + "a" * 32
-                + '","o":"Auto","r":"on","c":-1,"a":1793790000}'
+                + '","o":"Auto","r":"on","c":-1,"a":1793791200}'
             )
             unrelated = ("input_boolean.commute_alarm_enabled", "on")
             cases = [
@@ -687,9 +694,15 @@ def run_tests(generated, selected=(), excluded=()):
             with self.subTest("recovery mode leaves native unknown"):
                 async with Runtime(generated) as runtime:
                     import custom_components.commute_wake_bootstrap as bootstrap
-                    from homeassistant.helpers import restore_state
+                    from homeassistant.helpers import entity_registry, restore_state
 
-                    restore_state.async_get(runtime.hass).last_states.pop(owner, None)
+                    restore_data = restore_state.async_get(runtime.hass)
+                    restore_data.last_states_by_entity_id.pop(owner, None)
+                    entry = entity_registry.async_get(runtime.hass).async_get(owner)
+                    if entry is not None:
+                        restore_data.last_states_by_entity_registry_id.pop(
+                            entry.id, None
+                        )
                     runtime.hass.states.async_set(owner, "unknown")
                     runtime.hass.config.recovery_mode = True
                     await bootstrap.async_setup(runtime.hass, {})
@@ -747,11 +760,11 @@ def run_tests(generated, selected=(), excluded=()):
                     await runtime.run("commute_publish_alarm", wake_at=wake, **extra)
 
                 wake = "2026-11-04T07:00:00-05:00"
-                deadline = "2026-11-04T08:00:00-05:00"
+                deadline = "2026-11-04T07:40:00-05:00"
                 await publish(wake, deadline_at=deadline)
                 self.assertEqual(
                     runtime.state("input_text.commute_alarm_deadline_utc"),
-                    "2026-11-04T13:00:00+00:00",
+                    "2026-11-04T12:40:00+00:00",
                 )
                 for extra in (
                     {},
@@ -765,7 +778,7 @@ def run_tests(generated, selected=(), excluded=()):
                     )
                 await publish(wake, deadline_at=deadline)
                 original = runtime.state("input_text.commute_alarm_deadline_utc")
-                for invalid in ("not-a-date", "2026-11-04T08:00:00", "unavailable"):
+                for invalid in ("not-a-date", "2026-11-04T07:40:00", "unavailable"):
                     await publish("2026-11-05T07:00:00-05:00", deadline_at=invalid)
                     self.assertEqual(
                         runtime.state("input_text.commute_alarm_deadline_utc"), original
@@ -778,7 +791,7 @@ def run_tests(generated, selected=(), excluded=()):
                 # An ordinary tomorrow refresh must preserve BOTH just-due wake
                 # and its deadline, rather than attaching tomorrow's L to today.
                 await publish(
-                    "2026-11-05T07:00:00-05:00", deadline_at="2026-11-05T08:00:00-05:00"
+                    "2026-11-05T07:00:00-05:00", deadline_at="2026-11-05T07:40:00-05:00"
                 )
                 self.assertEqual(
                     runtime.state("input_text.commute_wake_utc"),
@@ -786,13 +799,13 @@ def run_tests(generated, selected=(), excluded=()):
                 )
                 self.assertEqual(
                     runtime.state("input_text.commute_alarm_deadline_utc"),
-                    "2026-11-04T13:00:00+00:00",
+                    "2026-11-04T12:40:00+00:00",
                 )
                 await runtime.set(
                     "input_text.commute_alarm_skipped_utc", "2026-11-04T12:00:00+00:00"
                 )
                 await publish(
-                    "2026-11-05T07:00:00-05:00", deadline_at="2026-11-05T08:00:00-05:00"
+                    "2026-11-05T07:00:00-05:00", deadline_at="2026-11-05T07:40:00-05:00"
                 )
                 self.assertEqual(
                     runtime.state("input_text.commute_wake_utc"),
@@ -800,13 +813,13 @@ def run_tests(generated, selected=(), excluded=()):
                 )
                 self.assertEqual(
                     runtime.state("input_text.commute_alarm_deadline_utc"),
-                    "2026-11-05T13:00:00+00:00",
+                    "2026-11-05T12:40:00+00:00",
                 )
 
         async def test_manual_publish_exact_pair_json_and_count_boundaries(self):
             """Catch coercion, lost zero, lead subtraction and native JSON dict writes.
 
-            The older publisher tests only exercise ordinary one-hour windows.
+            The older publisher tests only exercise ordinary 40-minute windows.
             These literal pairs come from the explicit 390-second snooze contract,
             not from the captured global lead or the publisher's output.
             """
@@ -913,7 +926,7 @@ def run_tests(generated, selected=(), excluded=()):
                     {"deadline_at": ""},
                     {"deadline_at": "1970-01-01T00:00:00Z"},
                     {"deadline_at": "2026-11-06T09:40:29-05:00"},
-                    {"deadline_at": "2026-11-06T10:40:30-05:00"},
+                    {"deadline_at": "2026-11-06T10:20:30-05:00"},
                     {"deadline_at": "2026-11-06T10:00:01-05:00"},
                 ):
                     with self.subTest(invalid_pair=extra):
@@ -940,7 +953,7 @@ def run_tests(generated, selected=(), excluded=()):
                         )
                         await runtime.run(
                             "commute_publish_alarm",
-                            wake_at="2026-11-05T09:00:00-05:00",
+                            wake_at="2026-11-05T09:20:00-05:00",
                             deadline_at="2026-11-05T10:00:00-05:00",
                             **extra,
                         )
@@ -949,7 +962,7 @@ def run_tests(generated, selected=(), excluded=()):
                         )
                         self.assertEqual(
                             runtime.state("input_text.commute_wake_utc"),
-                            "2026-11-05T14:00:00+00:00",
+                            "2026-11-05T14:20:00+00:00",
                         )
                 await runtime.run(
                     "commute_publish_alarm",
@@ -964,10 +977,10 @@ def run_tests(generated, selected=(), excluded=()):
                 )
                 original = {e: runtime.state(e) for e in entities}
                 await runtime.set("input_boolean.commute_alarm_enabled", "on")
-                for extra in ({}, {"manual_snoozes": 0}):
+                for first, extra in (("09:20", {}), ("10:00", {"manual_snoozes": 0})):
                     await runtime.run(
                         "commute_publish_alarm",
-                        wake_at="2026-11-05T10:00:00-05:00",
+                        wake_at=f"2026-11-05T{first}:00-05:00",
                         deadline_at="2026-11-05T10:00:00-05:00",
                         **extra,
                     )
@@ -977,11 +990,11 @@ def run_tests(generated, selected=(), excluded=()):
                 runtime.now += timedelta(seconds=181)
                 await runtime.run(
                     "commute_publish_alarm",
-                    wake_at="2026-11-05T09:00:00-05:00",
+                    wake_at="2026-11-05T09:20:00-05:00",
                     deadline_at="2026-11-05T10:00:00-05:00",
                 )
                 self.assertEqual(
-                    runtime.state(entities[0]), "2026-11-05T14:00:00+00:00"
+                    runtime.state(entities[0]), "2026-11-05T14:20:00+00:00"
                 )
                 self.assertEqual(
                     runtime.state(entities[1]), "2026-11-05T15:00:00+00:00"
@@ -1053,13 +1066,26 @@ def run_tests(generated, selected=(), excluded=()):
             )
             await runtime.set(
                 "input_text.commute_alarm_deadline_utc",
-                (runtime.now + timedelta(seconds=seconds_to_first + 3600)).isoformat(),
+                (
+                    runtime.now + timedelta(minutes=40, seconds=seconds_to_first)
+                ).isoformat(),
             )
             await runtime.set(
                 "select.fairy_lights_live_override", "1", {"options": ["0", "1", "2"]}
             )
             await runtime.set("switch.fairy_lights_sync_receive", "on")
             await runtime.set("light.fairy_lights", "off")
+
+        async def publish_three_snooze_window(self, runtime):
+            first = datetime(2026, 11, 4, 12, tzinfo=UTC)
+            deadline = datetime(2026, 11, 4, 12, 19, 30, tzinfo=UTC)
+            await runtime.run(
+                "commute_publish_alarm",
+                wake_at=first.isoformat(),
+                deadline_at=deadline.isoformat(),
+                manual_snoozes=3,
+            )
+            return status(first, deadline=deadline)
 
         def bedroom_request(self, runtime):
             raw = runtime.state("input_text.bedroom_lighting_request")
@@ -1234,26 +1260,24 @@ def run_tests(generated, selected=(), excluded=()):
                 self.assertEqual(self.bedroom_request(runtime)["mode"], "off")
 
         async def test_effective_link_ha_timing_contract_and_light_boundary(self):
+            alarm = generated["linkAlarm"]
+            self.assertEqual(alarm["schedule_contract"], "legacy")
+            self.assertEqual(alarm["status_entity"], "sensor.commute_alarm_status")
+            window = alarm["window"]
+            effective_lead = window["first_alarm_lead_minutes"]
+            self.assertEqual(effective_lead, 40)
+            self.assertEqual(window["snooze_minutes"], 10)
+            self.assertEqual(alarm["snooze_minutes"], 6.5, "legacy snooze passthrough")
+
             async with Runtime(generated) as runtime:
-                self.assertEqual(generated["linkAlarm"]["schedule_contract"], "legacy")
-                self.assertEqual(
-                    generated["linkAlarm"]["status_entity"],
-                    "sensor.commute_alarm_status",
-                )
-                self.assertEqual(
-                    generated["linkAlarm"]["window"]["first_alarm_lead_minutes"], 60
-                )
                 await self.window(runtime, 601)
-                effective_lead = generated["linkAlarm"]["window"][
-                    "first_alarm_lead_minutes"
-                ]
                 leave = runtime.now + timedelta(minutes=effective_lead, seconds=601)
                 await runtime.set(
                     "input_text.commute_alarm_deadline_utc", leave.isoformat()
                 )
                 await runtime.run("commute_alarm_reconcile")
                 self.assertFalse(
-                    runtime.calls, "L-70 minus one second must not seize lights"
+                    runtime.calls, "L-50 minus one second must not seize lights"
                 )
                 runtime.now += timedelta(seconds=1)
                 await runtime.set(
@@ -1321,7 +1345,7 @@ def run_tests(generated, selected=(), excluded=()):
         async def test_manual_pending_requires_valid_matching_policy(self):
             """Catch ignoring corrupt/stale policy and falling back to global lead.
 
-            Use both a manual pair and the otherwise valid ordinary 60-minute
+            Use both a manual pair and the otherwise valid ordinary 40-minute
             pair: invalid policy must never authorize either pending fade.
             """
             async with Runtime(generated) as runtime:
@@ -1329,7 +1353,7 @@ def run_tests(generated, selected=(), excluded=()):
                 first = runtime.state("input_text.commute_wake_utc")
                 for deadline in (
                     "2026-11-04T12:29:30+00:00",
-                    "2026-11-04T13:10:00+00:00",
+                    "2026-11-04T12:50:00+00:00",
                 ):
                     await runtime.set("input_text.commute_alarm_deadline_utc", deadline)
                     paired = {"wake_at": first, "deadline_at": deadline, "snoozes": 3}
@@ -1383,7 +1407,7 @@ def run_tests(generated, selected=(), excluded=()):
         async def test_manual_three_exact_fade_boundary_and_real_restart(self):
             """Catch lead double-subtraction, minute rounding and lost restored policy.
 
-            Existing boundaries only exercise an ordinary 60-minute pair.
+            Existing boundaries only exercise an ordinary 40-minute pair.
             """
             async with Runtime(generated) as runtime:
                 runtime.now = datetime(2026, 11, 5, 14, 30, 29, tzinfo=UTC)
@@ -1458,7 +1482,7 @@ def run_tests(generated, selected=(), excluded=()):
         async def test_manual_zero_final_phone_and_desktop_light_release(self):
             """Catch strict final>first validators dropping zero-snooze final rings.
 
-            Existing final fixtures have original_at an hour before deadline;
+            Existing final fixtures have original_at 40 minutes before deadline;
             this schema-valid fixture adds no manual count field to status.
             """
             async with Runtime(generated) as runtime:
@@ -1774,7 +1798,7 @@ def run_tests(generated, selected=(), excluded=()):
                 )
                 await runtime.set(
                     "input_text.commute_alarm_deadline_utc",
-                    (runtime.now + timedelta(hours=1)).isoformat(),
+                    (runtime.now + timedelta(minutes=40)).isoformat(),
                 )
                 state, attrs = status(runtime.now)
                 await runtime.set("sensor.commute_alarm_status", state, attrs)
@@ -1849,7 +1873,7 @@ def run_tests(generated, selected=(), excluded=()):
                         else:
                             new_wake = (runtime.now + timedelta(days=1)).isoformat()
                             new_deadline = (
-                                runtime.now + timedelta(days=1, hours=1)
+                                runtime.now + timedelta(days=1, minutes=40)
                             ).isoformat()
                         await runtime.set("input_text.commute_wake_utc", new_wake)
                         await runtime.set(
@@ -1973,7 +1997,7 @@ def run_tests(generated, selected=(), excluded=()):
                 self.assertEqual(push["data"]["push"]["sound"], "none")
                 self.assertEqual(
                     [a["title"] for a in push["data"]["actions"]],
-                    ["Snooze 5 min", "Took meds"],
+                    ["Snooze 10 min", "Took meds"],
                 )
                 bedside = [
                     c
@@ -1985,7 +2009,7 @@ def run_tests(generated, selected=(), excluded=()):
                 await runtime.run("commute_alarm_reconcile")
                 self.assertFalse(runtime.calls)
                 attrs["session"]["phase"] = "final"
-                runtime.now += timedelta(hours=1)
+                runtime.now += timedelta(minutes=40)
                 attrs["observed_at"] = runtime.now.isoformat().replace("+00:00", "Z")
                 attrs["ring"]["checked_at"] = attrs["observed_at"]
                 await runtime.set("sensor.commute_alarm_status", state, attrs)
@@ -2033,7 +2057,9 @@ def run_tests(generated, selected=(), excluded=()):
             async with Runtime(generated) as runtime:
                 await self.window(runtime)
                 await runtime.set("input_boolean.morning_meds_taken", "on")
-                state, attrs = status(runtime.now - timedelta(hours=1), phase="final")
+                state, attrs = status(
+                    runtime.now - timedelta(minutes=40), phase="final"
+                )
                 attrs["observed_at"] = attrs["ring"]["checked_at"] = (
                     runtime.now.isoformat(timespec="seconds").replace("+00:00", "Z")
                 )
@@ -2046,6 +2072,18 @@ def run_tests(generated, selected=(), excluded=()):
                 ]
                 self.assertEqual(len(pushes), 1)
                 self.assertEqual(pushes[0]["data"]["actions"], [])
+            # Do not advertise the ordinary cadence for an explicit-count ring.
+            async with Runtime(generated) as runtime:
+                await self.window(runtime, 0)
+                state, attrs = await self.publish_three_snooze_window(runtime)
+                await runtime.set("sensor.commute_alarm_status", state, attrs)
+                await runtime.run("commute_alarm_reconcile")
+                pushes = self.pushes(runtime)
+                self.assertEqual(len(pushes), 1)
+                self.assertEqual(
+                    [a["title"] for a in pushes[0]["data"]["actions"]],
+                    ["Snooze", "Took meds"],
+                )
 
         async def test_phone_actions_snooze_button_meds_only_off_stale_rejection(self):
             async with Runtime(generated) as runtime:
@@ -2141,7 +2179,9 @@ def run_tests(generated, selected=(), excluded=()):
             )
             await runtime.set(
                 "input_text.commute_alarm_deadline_utc",
-                (runtime.now + timedelta(seconds=seconds_to_first + 3600)).isoformat(),
+                (
+                    runtime.now + timedelta(minutes=40, seconds=seconds_to_first)
+                ).isoformat(),
             )
             await runtime.set(
                 "select.fairy_lights_live_override", "1", {"options": ["0", "1", "2"]}
@@ -2210,7 +2250,7 @@ def run_tests(generated, selected=(), excluded=()):
             ) as runtime:
                 await self.window(runtime, 601)
                 self.assertFalse(
-                    runtime.calls, "state triggers before L-70 must not seize lights"
+                    runtime.calls, "state triggers before L-50 must not seize lights"
                 )
                 # No state change: only the real /10 s time_pattern trigger can start the fade.
                 await runtime.tick(10)
@@ -2338,6 +2378,7 @@ def run_tests(generated, selected=(), excluded=()):
                 snoozed = copy.deepcopy(attrs)
                 snoozed["ring"] = None
                 snoozed["observed_at"] = iso(runtime.now)
+                snoozed["snooze_until"] = iso(runtime.now + timedelta(minutes=10))
                 await runtime.set("sensor.commute_alarm_status", "snoozed", snoozed)
                 self.assertTrue(
                     [
@@ -2347,8 +2388,8 @@ def run_tests(generated, selected=(), excluded=()):
                     ]
                 )
                 self.assertEqual(self.owner(runtime)["p"], "held")
-                # Ring D in the same session.
-                runtime.now += timedelta(minutes=4)
+                # Ring D after the ordinary ten-minute snooze in the same session.
+                runtime.now = datetime.fromisoformat(snoozed["snooze_until"])
                 runtime.calls.clear()
                 second = copy.deepcopy(attrs)
                 second["ring"].update(
@@ -2386,7 +2427,7 @@ def run_tests(generated, selected=(), excluded=()):
                     await runtime.hass.async_block_till_done()
 
                 runtime.calls.clear()
-                await tap(old["Snooze 5 min"])
+                await tap(old["Snooze 10 min"])
                 await tap(old["Took meds"])
                 self.assertNotIn(
                     "input_button.commute_alarm_snooze",
@@ -2727,7 +2768,7 @@ def run_tests(generated, selected=(), excluded=()):
                 ("before_acquisition", lambda h: h["a"] - 1, False),
                 ("after_acquisition_before_wake", lambda h: h["a"] + 60, False),
                 ("after_wake", lambda h: h["w"] + 60, True),
-                ("future", lambda h: h["w"] + 3600, False),
+                ("future", lambda h: h["w"] + 1800, False),
             )
             for status_case in ("stale", "unavailable", "missing"):
                 for done_case, done_at, releases in cases:
@@ -3134,9 +3175,16 @@ def run_tests(generated, selected=(), excluded=()):
                     )
 
         async def test_dashboard_phase_aware_controls(self):
+            from zoneinfo import ZoneInfo
+
             from homeassistant.helpers.template import Template
+            from homeassistant.util import dt
 
             async with Runtime(generated) as runtime:
+                # timestamp_custom uses HA's default zone, not hass.config directly.
+                runtime.stack.enter_context(
+                    patch.object(dt, "DEFAULT_TIME_ZONE", ZoneInfo("America/New_York"))
+                )
                 finn = [
                     v
                     for d in generated["dashboards"]
@@ -3183,6 +3231,21 @@ def run_tests(generated, selected=(), excluded=()):
                 await runtime.set(
                     "input_text.commute_alarm_deadline_utc", "2026-11-04T14:30:00Z"
                 )
+
+                # Exact window action shape (replay into the script is its own test).
+                def window_actions(cards):
+                    return [
+                        (c["name"], c["tap_action"])
+                        for c in walk(cards)
+                        if c.get("tap_action", {}).get("perform_action")
+                        == "script.commute_alarm_reconcile"
+                    ]
+
+                action = {
+                    "action": "perform-action",
+                    "perform_action": "script.commute_alarm_reconcile",
+                    "data": {"request": f"CC_SNOOZE:{'a' * 32}:{'b' * 32}:window"},
+                }
                 for text in templates:
                     template = Template(text, runtime.hass)
 
@@ -3211,30 +3274,27 @@ def run_tests(generated, selected=(), excluded=()):
                             for c in walk(cards)
                         ]
 
-                    window = targets(await rendered())
-                    self.assertTrue(
-                        any(
-                            c.get("tap_action", {}).get("perform_action")
-                            == "script.commute_alarm_reconcile"
-                            and c["tap_action"]
-                            .get("data", {})
-                            .get("request", "")
-                            .startswith("CC_SNOOZE:")
-                            for c in walk(await rendered())
-                        )
+                    window = await rendered()
+                    self.assertNotIn("input_button.commute_alarm_stop", targets(window))
+                    self.assertEqual(
+                        window_actions(window), [("Snooze 10 min", action)]
                     )
-                    self.assertNotIn("input_button.commute_alarm_stop", window)
+                    state, attrs = await self.publish_three_snooze_window(runtime)
+                    await runtime.set("sensor.commute_alarm_status", state, attrs)
+                    self.assertEqual(
+                        window_actions(template.async_render()), [("Snooze", action)]
+                    )
                     # November UTC timestamps render in HA's America/New_York zone.
                     # The locked deadline differs from both deadline_at and the live helper.
                     snooze_until = "2026-11-04T12:05:00Z"
                     snoozed_window = await rendered(
                         state="snoozed",
-                        snooze_until=snooze_until,
+                        snooze_until="2026-11-04T12:10:00Z",
                         session_attrs={"locked_deadline_at": "2026-11-04T13:17:00Z"},
                     )
                     self.assertEqual(
                         snoozed_window[0]["secondary"],
-                        "Snoozed until 7:05 AM · leave by 8:17 AM",
+                        "Snoozed until 7:10 AM · leave by 8:17 AM",
                     )
                     final_cards = await rendered("final")
                     self.assertEqual(
@@ -3244,9 +3304,23 @@ def run_tests(generated, selected=(), excluded=()):
                     self.assertNotIn("CC_SNOOZE:", json.dumps(final_cards))
                     self.assertNotIn("input_button.commute_alarm_snooze", final)
                     self.assertNotIn("input_button.commute_alarm_stop", final)
-                    legacy = targets(await rendered("legacy", kind="nap"))
-                    self.assertIn("input_button.commute_alarm_stop", legacy)
-                    self.assertIn("input_button.commute_alarm_snooze", legacy)
+                    for kind in ("wake", "nap"):
+                        legacy = await rendered("legacy", kind=kind)
+                        self.assertIn(
+                            "input_button.commute_alarm_stop", targets(legacy)
+                        )
+                        self.assertEqual(
+                            [
+                                c["name"]
+                                for c in walk(legacy)
+                                if c.get("tap_action", {})
+                                .get("target", {})
+                                .get("entity_id")
+                                == "input_button.commute_alarm_snooze"
+                            ],
+                            ["Snooze 9 min"],
+                            kind,
+                        )
                     for kind in ("wake", "nap"):
                         snoozed_cards = await rendered(
                             "legacy",
@@ -3299,29 +3373,6 @@ def run_tests(generated, selected=(), excluded=()):
                         (self.assertIn if fresh else self.assertNotIn)(
                             "CC_SNOOZE:", cards, age
                         )
-                    # Exact window action shape (replay into the script is its own test).
-                    actions = [
-                        c["tap_action"]
-                        for c in walk(await rendered())
-                        if c.get("tap_action", {}).get("perform_action")
-                        == "script.commute_alarm_reconcile"
-                    ]
-                    self.assertEqual(
-                        actions,
-                        [
-                            {
-                                "action": "perform-action",
-                                "perform_action": "script.commute_alarm_reconcile",
-                                "data": {
-                                    "request": "CC_SNOOZE:"
-                                    + "a" * 32
-                                    + ":"
-                                    + "b" * 32
-                                    + ":window"
-                                },
-                            }
-                        ],
-                    )
                     # Identity/timestamp validation hides every control.
                     no_controls = (
                         "CC_SNOOZE:",

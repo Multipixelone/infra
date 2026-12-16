@@ -52,7 +52,7 @@
                       return True
                   current = hass.states.get(ENTITY)
                   # Any restore entry, whatever its saved value, is never reset.
-                  if (ENTITY not in restore_state.async_get(hass).last_states
+                  if (restore_state.async_get(hass).async_get_stored_state(ENTITY) is None
                           and current is not None and current.state == STATE_UNKNOWN):
                       await hass.services.async_call(
                           "input_text", "set_value", {"entity_id": ENTITY, "value": "v1:{}"}, blocking=True
@@ -375,8 +375,7 @@
                       data = {
                         title = "Commute alarm";
                         message =
-                          facts
-                          + "{{ 'Time to leave — dismiss at the desktop' if s.phase == 'final' else 'Wake up — snooze for 5 minutes' }}";
+                          facts + "{{ 'Time to leave — dismiss at the desktop' if s.phase == 'final' else 'Wake up' }}";
                         data = {
                           inherit tag;
                           push = {
@@ -386,7 +385,9 @@
                           actions = facts + ''
                             {% set buttons = namespace(items=[]) %}
                             {% if s.phase == 'window' and now_ts < sd %}
-                              {% set buttons.items = buttons.items + [{'action': 'CC_SNOOZE:' ~ token, 'title': 'Snooze 5 min'}] %}
+                              {% set buttons.items = buttons.items + [{'action': 'CC_SNOOZE:' ~ token, 'title': ('Snooze ${toString timing.windowSnoozeMinutes} min' if sd - sw == ${
+                                toString (timing.firstAlarmLeadMinutes * 60)
+                              } else 'Snooze')}] %}
                             {% endif %}
                             {# Meds remains available in final; only Snooze is window-only. #}
                             {% if is_state('input_boolean.morning_meds_taken', 'off') %}

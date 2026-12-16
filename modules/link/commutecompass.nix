@@ -74,6 +74,7 @@
                     window.prep_advance_minutes = 17;
                     # Share the first-ring lead with iot's ten-minute light fade.
                     window.first_alarm_lead_minutes = alarmTiming.firstAlarmLeadMinutes;
+                    window.snooze_minutes = alarmTiming.windowSnoozeMinutes;
                   };
                 };
           in
