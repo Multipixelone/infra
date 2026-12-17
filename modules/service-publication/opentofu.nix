@@ -514,30 +514,49 @@ args@{
         pkgs.runCommand "service-publication-applied-revision-check"
           {
             deploy = servicePublicationDeployTestTool;
-            nativeBuildInputs = [ pkgs.gitMinimal ];
+            nativeBuildInputs = [
+              pkgs.gitMinimal
+              pkgs.jq
+              pkgs.util-linux
+              servicePublicationDeployTestNix
+            ];
           }
           ''
             set -euo pipefail
             # The Nix builder itself may be attached to a PTY.
             export TERM=dumb
+            unset SERVICE_PUBLICATION_IGNORE_HOST_REVISION
             mkdir -p source/infra/service-publication
             cd source
             git init --quiet
             git config user.email test@example.invalid
             git config user.name "Service Publication Test"
+            registry=infra/service-publication/registry.json
             printf '%s\n' ${
               lib.escapeShellArg (
                 builtins.toJSON {
                   applications = { };
                   routes = { };
                   internalProbes = [ ];
-                  cloudflare.tunnel.ingressHost = { };
+                  cloudflare.tunnel = {
+                    ingressHost.nyc = "link";
+                    connectorHosts.nyc = [ "link" ];
+                  };
                   hosts = {
                     link = {
                       managedByNixOS = true;
                       deployedByColmena = true;
                       capabilities = {
                         reverseProxy = true;
+                        internalDns = true;
+                        publicConnector = true;
+                      };
+                    };
+                    marin = {
+                      managedByNixOS = true;
+                      deployedByColmena = true;
+                      capabilities = {
+                        reverseProxy = false;
                         internalDns = true;
                         publicConnector = true;
                       };
@@ -554,44 +573,64 @@ args@{
                   };
                 }
               )
-            } > infra/service-publication/registry.json
-            git add infra/service-publication/registry.json
+            } > "$registry"
+            git add "$registry"
             git commit --quiet -m fixture
+            fixture_commit=$(git rev-parse HEAD)
+            revision_file=.service-publication-test-state/last-successful-revision
 
             # What the generated /etc/service-publication/revision holds: the
             # registry bytes without the trailing newline the file adds.
-            applied=$(head -c -1 infra/service-publication/registry.json | sha256sum | cut -d' ' -f1)
-            command_log="$PWD/commands.log"
-            privilege_log="$PWD/privilege.log"
-            smoke_count="$PWD/smoke-count"
-            ssh_log="$PWD/ssh.log"
-            remote_root="$(dirname "$PWD")/remote"
-            link_revision="$remote_root/colmena.link/etc/service-publication/revision"
-            export SERVICE_PUBLICATION_TEST_COMMAND_LOG="$command_log"
-            export SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG="$privilege_log"
-            export SERVICE_PUBLICATION_TEST_SMOKE_COUNT="$smoke_count"
-            export SERVICE_PUBLICATION_TEST_SSH_LOG="$ssh_log"
-            export SERVICE_PUBLICATION_TEST_REMOTE_ROOT="$remote_root"
-            mkdir -p "$(dirname "$link_revision")"
+            registry_hash() { head -c -1 "$registry" | sha256sum | cut -d' ' -f1; }
+            applied=$(registry_hash)
+
+            use_fixture_paths() {
+              command_log="$PWD/commands.log"
+              privilege_log="$PWD/privilege.log"
+              smoke_count="$PWD/smoke-count"
+              ssh_log="$PWD/ssh.log"
+              remote_root="$PWD/remote"
+              link_revision="$remote_root/colmena.link/etc/service-publication/revision"
+              export SERVICE_PUBLICATION_TEST_COMMAND_LOG="$command_log"
+              export SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG="$privilege_log"
+              export SERVICE_PUBLICATION_TEST_SMOKE_COUNT="$smoke_count"
+              export SERVICE_PUBLICATION_TEST_SSH_LOG="$ssh_log"
+              export SERVICE_PUBLICATION_TEST_REMOTE_ROOT="$remote_root"
+            }
+            use_fixture_paths
 
             reset_logs() {
               rm -f "$command_log" "$privilege_log" "$smoke_count" "$ssh_log"
             }
 
             # The host has a generated revision file holding this content.
-            set_link_revision() {
-              printf '%s\n' "$1" > "$link_revision"
+            set_host_revision() {
+              local file="$remote_root/colmena.$1/etc/service-publication/revision"
+              mkdir -p "$(dirname "$file")"
+              printf '%s\n' "$2" > "$file"
             }
 
             assert_no_host_or_cloudflare_change() {
-              if grep -Eq '^(colmena |service-publication-tofu apply)' "$command_log" 2>/dev/null; then
+              if grep -Eq '^(colmena |nom |service-publication-tofu apply)' "$command_log" 2>/dev/null ||
+                grep -Eq '^(install |tee )' "$privilege_log" 2>/dev/null; then
                 echo "$1" >&2
-                cat "$command_log" >&2
+                cat "$command_log" "$privilege_log" >&2
                 exit 1
               fi
             }
 
+            assert_applied() {
+              grep -q '^colmena apply ' "$command_log"
+              grep -Fqx 'service-publication-tofu apply' "$command_log"
+              [[ $(<"$revision_file") == "$(git rev-parse HEAD)" ]]
+            }
+
             run_deploy() { "$deploy/bin/service-publication-deploy" "$@"; }
+
+            run_pty_apply() {
+              TERM=xterm-256color SHELL=${lib.getExe pkgs.bash} script -qec \
+                'exec "$deploy/bin/service-publication-deploy" apply' /dev/null </dev/null
+            }
 
             export SERVICE_PUBLICATION_BOOTSTRAP=1
             run_deploy apply
@@ -603,31 +642,92 @@ args@{
             fi
 
             reset_logs
-            set_link_revision "$applied"
+            set_host_revision link "$applied"
+            set_host_revision marin "$applied"
             run_deploy apply
             grep -Fq colmena.link "$ssh_log"
+            grep -Fq colmena.marin "$ssh_log"
             if grep -Fq colmena.iot "$ssh_log"; then
               echo "queried a host outside the service-publication deploy set" >&2
               exit 1
             fi
 
-            reset_logs
-            set_link_revision 0000
-            if run_deploy apply 2> drift.log; then
-              echo "apply classified additions and removals against a stale ledger" >&2
-              exit 1
-            fi
-            grep -Fq "link runs 0000" drift.log
-            if grep -Fq colmena "$command_log" || grep -Fq service-publication-tofu "$command_log"; then
-              echo "a drifting host built or deployed something" >&2
-              exit 1
-            fi
+            (
+              git clone --quiet . ../target-ahead
+              cd ../target-ahead
+              git config user.email test@example.invalid
+              git config user.name "Service Publication Test"
+              use_fixture_paths
+              mkdir -p "$(dirname "$revision_file")"
+              printf '%s\n' "$fixture_commit" > "$revision_file"
 
-            reset_logs
-            export SERVICE_PUBLICATION_IGNORE_HOST_REVISION=1
-            run_deploy apply
-            unset SERVICE_PUBLICATION_IGNORE_HOST_REVISION
-            grep -Fq 'colmena apply' "$command_log"
+              # A local nh os switch shipped an internal DNS change on Link,
+              # while Marin still runs the ledger inventory.
+              jq -cS '.blockyRecords["iot.hosts.example.invalid"] = "192.0.2.20"' "$registry" > target.json
+              mv target.json "$registry"
+              git commit --quiet -am 'add internal DNS record'
+              target_hash=$(registry_hash)
+              [[ $target_hash != "$applied" ]]
+              set_host_revision link "$target_hash"
+              set_host_revision marin "$applied"
+              run_deploy apply
+              grep -Fq colmena.link "$ssh_log"
+              grep -Fq colmena.marin "$ssh_log"
+              assert_applied
+
+              # Preserve the ledger-to-target difference so accepting unknown
+              # drift must actually advance the ledger.
+              printf '%s\n' "$fixture_commit" > "$revision_file"
+              unknown_hash=$(printf '%064d' 0)
+              set_host_revision link "$unknown_hash"
+              reset_logs
+              if run_deploy apply 2> drift.log; then
+                echo "non-interactive apply accepted unknown host drift" >&2
+                exit 1
+              fi
+              grep -Fq "link runs $unknown_hash" drift.log
+              assert_no_host_or_cloudflare_change "non-interactive drift refusal reached a build, apply, or ledger write"
+              if grep -q '^gum ' "$command_log"; then
+                echo "non-interactive drift refusal prompted" >&2
+                exit 1
+              fi
+
+              reset_logs
+              if SERVICE_PUBLICATION_TEST_GUM_STATUS=1 run_pty_apply; then
+                echo "declining reconciliation authorized a deploy" >&2
+                exit 1
+              fi
+              grep -Eq '^gum confirm .*--default=false( |$)' "$command_log"
+              assert_no_host_or_cloudflare_change "declining reconciliation reached a build, apply, or ledger write"
+
+              reset_logs
+              SERVICE_PUBLICATION_TEST_GUM_STATUS=0 run_pty_apply
+              grep -Eq '^gum confirm .*--default=false( |$)' "$command_log"
+              assert_applied
+
+              # Connector overlap leaves ingress unchanged, so no move guard
+              # can mask whether the revision gate rejects this exact target.
+              jq -cS '.cloudflare.tunnel.connectorHosts.nyc += ["marin"]' "$registry" > target.json
+              mv target.json "$registry"
+              git commit --quiet -am 'add overlap connector'
+              set_host_revision link "$(registry_hash)"
+              set_host_revision marin "$target_hash"
+              reset_logs
+              if SERVICE_PUBLICATION_TEST_GUM_STATUS=0 run_pty_apply > restricted.log; then
+                echo "connector change accepted target-ahead drift without an override" >&2
+                exit 1
+              fi
+              grep -Fq 'a connector host change' restricted.log
+              if grep -q '^gum ' "$command_log"; then
+                echo "connector change offered interactive drift reconciliation" >&2
+                exit 1
+              fi
+              assert_no_host_or_cloudflare_change "restricted drift refusal reached a build, apply, or ledger write"
+
+              reset_logs
+              SERVICE_PUBLICATION_IGNORE_HOST_REVISION=1 run_deploy apply
+              assert_applied
+            )
 
             # A reachable host that predates on-host revision tracking has no
             # revision file; reading it fails like a real cat (status 1, no
@@ -651,7 +751,7 @@ args@{
             # A revision file that exists but cannot be read says nothing about
             # what the host runs, so it still blocks classification.
             reset_logs
-            set_link_revision "$applied"
+            set_host_revision link "$applied"
             chmod 000 "$link_revision"
             if [[ -r $link_revision ]]; then
               echo "harness: the build user can read a mode-000 file; the unreadable case cannot be exercised" >&2
@@ -666,13 +766,13 @@ args@{
             chmod 644 "$link_revision"
 
             reset_logs
-            export SERVICE_PUBLICATION_TEST_SSH_FAIL=1
-            if run_deploy apply 2> unreachable.log; then
-              echo "apply proceeded without reading an applied revision" >&2
+            if SERVICE_PUBLICATION_TEST_SSH_FAIL=1 SERVICE_PUBLICATION_IGNORE_HOST_REVISION=1 \
+              run_deploy apply 2> unreachable.log; then
+              echo "the override authorized a deploy despite an unreachable host" >&2
               exit 1
             fi
             grep -Fq 'could not read /etc/service-publication/revision from link' unreachable.log
-            assert_no_host_or_cloudflare_change "an unreachable host built or deployed something"
+            assert_no_host_or_cloudflare_change "an unreachable host reached a build, apply, or ledger write"
 
             touch "$out"
           '';

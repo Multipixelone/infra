@@ -157,8 +157,13 @@ writeShellApplication {
 
     # Every addition/removal decision below is a diff against the ledger, and a
     # host is only described by that ledger while no generic deploy (just
-    # rebuild, just colmena-apply, a tag deploy) has shipped registry-derived
+    # rebuild, just colmena-apply, nh os switch) has shipped registry-derived
     # config behind this wrapper's back. Ask the hosts rather than trusting it.
+    # For a routine change or addition a host may run the ledger or this deploy's
+    # target inventory, in any mix; anything else is drift. When the deploy is
+    # restricted (its reasons are passed in), only the ledger is accepted and
+    # drift needs the explicit override, never a prompt. An unreadable host stops
+    # the deploy even with the override.
     #
     # The probe reports through its exit status, never through stderr text:
     #   0   the file exists and was read (its content is on stdout)
@@ -168,13 +173,16 @@ writeShellApplication {
     # ssh itself exits 255 on connection, authentication or host-key failure,
     # and any other status is an unexpected remote failure. Only 3 counts as
     # absence. It runs under /bin/sh -c so the remote login shell does not matter.
-    assert_hosts_match_ledger() {
-      local ledger=$1 ledger_registry=$2
-      local expected hosts host applied status probe
+    assert_hosts_match_revisions() {
+      local ledger=$1 ledger_registry=$2 restricted=$3
+      local expected target hosts host applied status probe
       local revision_dir=''${applied_revision_file%/*}
       local revision_parent=''${revision_dir%/*}
       local drifted=() unreachable=() untracked=()
       expected=$(printf '%s' "$ledger_registry" | sha256sum | cut -d' ' -f1)
+      # The generated revision is the registry without its trailing newline,
+      # hashed exactly as the ledger registry is above.
+      target=$(printf '%s' "$(<"$registry")" | sha256sum | cut -d' ' -f1)
       hosts=$(publication_hosts "$registry")
       # -e is also false when a component cannot be searched, so absence is
       # only concluded from a directory the probe can actually search.
@@ -191,7 +199,11 @@ writeShellApplication {
         0)
           if [[ -z $applied ]]; then
             unreachable+=("$host (the file exists but is empty)")
-          elif [[ $applied != "$expected" ]]; then
+          elif [[ $applied == "$expected" ]]; then
+            :
+          elif [[ -z $restricted && $applied == "$target" ]]; then
+            echo "$host already runs the target inventory $target" >&2
+          else
             drifted+=("$host runs $applied")
           fi
           ;;
@@ -205,21 +217,61 @@ writeShellApplication {
       if ((''${#untracked[@]} > 0)); then
         echo "no applied revision recorded on ''${untracked[*]}; they predate on-host revision tracking and this deploy installs it" >&2
       fi
-      if ((''${#unreachable[@]} == 0 && ''${#drifted[@]} == 0)); then
-        return 0
-      fi
-      if ((''${#drifted[@]} > 0)); then
-        echo "applied service publication config has drifted from the ledger revision $ledger ($expected): ''${drifted[*]}" >&2
-      fi
       if ((''${#unreachable[@]} > 0)); then
         echo "could not read $applied_revision_file from ''${unreachable[*]}" >&2
+        echo "fix SSH access or the revision file before retrying; SERVICE_PUBLICATION_IGNORE_HOST_REVISION=1 does not cover an unreadable host" >&2
+        return 1
       fi
+      if ((''${#drifted[@]} == 0)); then
+        return 0
+      fi
+      local changed_sections summary drifted_line reconcile=" and reconcile the ledger"
+      if [[ $allow_dirty == 1 ]]; then
+        reconcile=
+      fi
+      changed_sections=$(printf '%s' "$ledger_registry" | jq -r --slurpfile new "$registry" '
+        . as $old | ($new[0]) as $new
+        | [(($old | keys) + ($new | keys)) | unique[] | select($old[.] != $new[.])] | join(", ")
+      ')
+      summary="public routes +$added/-$removed"
+      if [[ -n $restricted ]]; then
+        summary+="; $restricted"
+      fi
+      summary+="; changed sections: ''${changed_sections:-none}"
+      {
+        if [[ -n $restricted ]]; then
+          echo "publication hosts have drifted from the ledger; this deploy includes $restricted, so only the ledger inventory is accepted"
+        else
+          echo "publication hosts run neither the ledger nor the target inventory"
+        fi
+        echo "  ledger:  $ledger ($expected)"
+        if [[ -z $restricted ]]; then
+          echo "  target:  $(git rev-parse --short HEAD) ($target)"
+        fi
+        for drifted_line in "''${drifted[@]}"; do
+          echo "  drifted: $drifted_line"
+        done
+        echo "  ledger-to-target: $summary"
+        if [[ -z $restricted ]]; then
+          echo "  the drifted hosts' inventory contents are unknown; only their hashes were read"
+        fi
+      } >&2
       if [[ ''${SERVICE_PUBLICATION_IGNORE_HOST_REVISION:-} == 1 ]]; then
         echo "SERVICE_PUBLICATION_IGNORE_HOST_REVISION=1; classifying additions and removals against the ledger anyway" >&2
         return 0
       fi
+      if [[ -z $restricted && -t 0 && -t 2 && ''${TERM:-dumb} != dumb ]]; then
+        echo "Investigate unexplained drift before continuing." >&2
+        if ${gum}/bin/gum confirm --default=false \
+          --affirmative 'Redeploy' --negative 'Cancel' \
+          'Redeploy every publication host from this tree?'; then
+          return 0
+        fi
+        echo "Deployment cancelled." >&2
+        return 1
+      fi
       echo "the ledger no longer describes what every publication host runs, so additions and removals cannot be classified" >&2
-      echo "review 'git diff $ledger -- $registry', then re-run with SERVICE_PUBLICATION_IGNORE_HOST_REVISION=1 to redeploy every host from this tree and reconcile the ledger" >&2
+      echo "review 'git diff $ledger -- $registry', then re-run with SERVICE_PUBLICATION_IGNORE_HOST_REVISION=1 to redeploy every host from this tree$reconcile" >&2
       return 1
     }
 
@@ -294,7 +346,6 @@ writeShellApplication {
         echo "could not read $registry at the ledger revision $previous_revision" >&2
         exit 1
       fi
-      assert_hosts_match_ledger "$previous_revision" "$previous_registry"
       previous_public=$(printf '%s' "$previous_registry" | jq -c '[.routes | to_entries[] | select(.value.public) | .key] | sort')
       previous_origins=$(printf '%s' "$previous_registry" | jq -c '.routes | with_entries(select(.value.public)) | map_values(.proxy)')
       previous_ingress=$(printf '%s' "$previous_registry" | jq -c '.cloudflare.tunnel.ingressHost')
@@ -339,6 +390,37 @@ writeShellApplication {
         echo "proxy/connector moves require the runbook's explicit overlap, dual-connector verification, and observation interval" >&2
         exit 1
       fi
+    fi
+
+    # Hosts are checked only now, once the ledger diff says whether this deploy
+    # is routine (a host may already run the target) or restricted (only the
+    # ledger is accepted), and still before anything is built or changed.
+    if ((!ledger_missing)); then
+      canonical_changes=$(printf '%s' "$previous_registry" | jq -c --slurpfile new "$registry" '
+        ($new[0]) as $new
+        | [(.applications // {} | to_entries[]
+            | select(.value.public and $new.applications[.key] != null
+                and $new.applications[.key].canonical != .value.canonical) | .key)]
+          + [(.routes // {} | to_entries[]
+            | select(.value.public and $new.routes[.key] != null
+                and $new.routes[.key].canonical != .value.canonical) | .key)]
+        | unique
+      ')
+      connector_change=$(printf '%s' "$previous_registry" | jq --slurpfile new "$registry" \
+        '.cloudflare.tunnel.connectorHosts != $new[0].cloudflare.tunnel.connectorHosts')
+      restrictions=()
+      ((removed > 0)) && restrictions+=("$removed public route removal(s)")
+      [[ $canonical_changes != '[]' ]] && restrictions+=("canonical hostname changes for existing public $canonical_changes")
+      [[ -n $operator_ingress_removals ]] && restrictions+=("explicit ingress removals")
+      [[ $connector_change == true ]] && restrictions+=("a connector host change")
+      [[ $previous_ingress != "$current_ingress" ]] && restrictions+=("an ingress host move")
+      ((origin_moves > 0)) && restrictions+=("$origin_moves public proxy move(s)")
+      restricted=
+      if ((''${#restrictions[@]} > 0)); then
+        restricted=$(printf '%s, ' "''${restrictions[@]}")
+        restricted=''${restricted%, }
+      fi
+      assert_hosts_match_revisions "$previous_revision" "$previous_registry" "$restricted"
     fi
 
     # Publishing a new application adds a SAN, so the switch queues a fresh
