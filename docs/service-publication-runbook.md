@@ -377,6 +377,17 @@ just services-smoke vpn grafana/root
 just services-smoke external '<public-app>/<route>'
 ```
 
+On the first reviewed deployment, run `just deploy-services` in a terminal.
+If the local ledger is missing, Gum shows the commit and public route count.
+Cancel is the default. Confirm only if every current public route should be
+treated as an addition. If you switched machines or lost the ledger, cancel
+and restore the last successful revision from the original deployment machine.
+
+For a reviewed non-interactive first run, use
+`SERVICE_PUBLICATION_BOOTSTRAP=1 just deploy-services`. This authorizes only a
+missing ledger. If the ledger cannot be read or is invalid, fix access or
+restore it before retrying. Neither path bypasses Cloudflare adoption checks.
+
 The successful registry revision is recorded outside the repository at
 `/var/lib/service-publication/last-successful-revision`. The next deployment
 uses it to distinguish additions from removals, and refuses to do so while any

@@ -4,9 +4,11 @@
   coreutils,
   curl,
   gitMinimal,
+  gum,
   jq,
   nix-output-monitor,
   privilegeCommand ? "/run/wrappers/bin/sudo",
+  python3,
   servicePublicationSmoke,
   servicePublicationTofu,
   openssh,
@@ -14,7 +16,64 @@
   sshCommand ? "ssh",
   stateDir ? "/var/lib/service-publication",
   writeShellApplication,
+  writeText,
 }:
+let
+  # Runs as root, so it is a fixed store file under an isolated interpreter
+  # (-I -S: no environment, user site or cwd on the import path). Exit 0 with
+  # exactly one tagged line, "missing" or "present <commit>", is the only
+  # success; anything else is fatal to the caller. Only ENOENT on the state
+  # directory or the ledger itself means missing: a symlink, a non-regular
+  # file, a permission error or malformed content is never mistaken for it.
+  ledgerProbe = writeText "service-publication-ledger-probe.py" ''
+    import errno
+    import os
+    import re
+    import stat
+    import sys
+
+    state_dir, leaf = sys.argv[1], sys.argv[2]
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
+
+
+    def fail(message):
+        print("ledger probe: " + message, file=sys.stderr)
+        sys.exit(2)
+
+
+    def missing():
+        print("missing")
+        sys.exit(0)
+
+
+    try:
+        dir_fd = os.open(state_dir, flags | os.O_DIRECTORY)
+    except OSError as error:
+        if error.errno == errno.ENOENT:
+            missing()
+        fail("cannot open state directory " + state_dir + ": " + os.strerror(error.errno))
+    try:
+        fd = os.open(leaf, flags, dir_fd=dir_fd)
+    except OSError as error:
+        if error.errno == errno.ENOENT:
+            missing()
+        fail("cannot open " + state_dir + "/" + leaf + ": " + os.strerror(error.errno))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            fail(state_dir + "/" + leaf + " is not a regular file")
+        data = b""
+        while len(data) <= 65:
+            chunk = os.read(fd, 66)
+            if not chunk:
+                break
+            data += chunk
+    except OSError as error:
+        fail("cannot read " + state_dir + "/" + leaf + ": " + os.strerror(error.errno))
+    if not re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})\n?", data):
+        fail(state_dir + "/" + leaf + " does not hold exactly one full commit id")
+    print("present " + data.rstrip(b"\n").decode("ascii"))
+  '';
+in
 writeShellApplication {
   name = "service-publication-deploy";
   runtimeInputs = [
@@ -59,8 +118,9 @@ writeShellApplication {
 
     stage() { printf '\n==> %s\n' "$1"; }
 
-    read_revision() {
-      "$privilege_command" cat "$revision_file"
+    # Prints "missing" or "present <commit>"; any other outcome is fatal.
+    probe_ledger() {
+      "$privilege_command" ${python3}/bin/python3 -I -S ${ledgerProbe} "$state_dir" last-successful-revision
     }
 
     write_revision() {
@@ -109,12 +169,12 @@ writeShellApplication {
     # and any other status is an unexpected remote failure. Only 3 counts as
     # absence. It runs under /bin/sh -c so the remote login shell does not matter.
     assert_hosts_match_ledger() {
-      local ledger=$1
+      local ledger=$1 ledger_registry=$2
       local expected hosts host applied status probe
       local revision_dir=''${applied_revision_file%/*}
       local revision_parent=''${revision_dir%/*}
       local drifted=() unreachable=() untracked=()
-      expected=$(printf '%s' "$(git show "$ledger:$registry")" | sha256sum | cut -d' ' -f1)
+      expected=$(printf '%s' "$ledger_registry" | sha256sum | cut -d' ' -f1)
       hosts=$(publication_hosts "$registry")
       # -e is also false when a component cannot be searched, so absence is
       # only concluded from a directory the probe can actually search.
@@ -181,10 +241,44 @@ writeShellApplication {
       exit 0
     fi
 
+    # A missing ledger is the only state a first deploy may start from; an
+    # unreadable or invalid one stops here even with SERVICE_PUBLICATION_BOOTSTRAP=1.
+    if ! ledger_state=$(probe_ledger); then
+      echo "could not read $revision_file; fix access or restore it before retrying (SERVICE_PUBLICATION_BOOTSTRAP=1 authorizes only a missing ledger)" >&2
+      exit 1
+    fi
     previous_revision=
-    if ! previous_revision=$(read_revision) || [[ -z $previous_revision ]]; then
-      if [[ ''${SERVICE_PUBLICATION_BOOTSTRAP:-} != 1 ]]; then
-        echo "no last successful revision; complete the adoption runbook and set SERVICE_PUBLICATION_BOOTSTRAP=1 for the reviewed first run" >&2
+    if [[ $ledger_state == missing ]]; then
+      ledger_missing=1
+    elif [[ $ledger_state =~ ^present\ ([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+      ledger_missing=0
+      previous_revision=''${BASH_REMATCH[1]}
+    else
+      echo "unexpected ledger probe output for $revision_file; refusing to deploy" >&2
+      exit 1
+    fi
+
+    if ((ledger_missing)); then
+      if [[ ''${SERVICE_PUBLICATION_BOOTSTRAP:-} == 1 ]]; then
+        echo "SERVICE_PUBLICATION_BOOTSTRAP=1: no local deployment history; all public routes treated as additions" >&2
+      elif [[ -t 0 && -t 2 && ''${TERM:-dumb} != dumb ]]; then
+        bootstrap_public=$(jq '[.routes | to_entries[] | select(.value.public)] | length' "$registry")
+        {
+          echo "No local deployment history at $revision_file"
+          echo "Commit $(git rev-parse --short HEAD) · Public routes: $bootstrap_public (all treated as additions)"
+          if [[ $allow_dirty == 1 ]]; then
+            echo "Uncommitted changes: this run will not be recorded."
+          fi
+          echo "Deployed before? Cancel and restore the last successful revision."
+        } >&2
+        if ! ${gum}/bin/gum confirm --default=false \
+          --affirmative 'Run first deploy' --negative 'Cancel' \
+          'Run the first service publication deploy?'; then
+          echo "Deployment cancelled." >&2
+          exit 1
+        fi
+      else
+        echo "No local deployment history at $revision_file. Confirm in a terminal, set SERVICE_PUBLICATION_BOOTSTRAP=1, or restore the ledger." >&2
         exit 1
       fi
       previous_public='[]'
@@ -192,8 +286,15 @@ writeShellApplication {
       previous_ingress='{}'
       previous_canonical='{}'
     else
-      assert_hosts_match_ledger "$previous_revision"
-      previous_registry=$(git show "$previous_revision:$registry")
+      if ! git cat-file -e "$previous_revision^{commit}" 2>/dev/null; then
+        echo "$revision_file names $previous_revision, which is not a commit in this repository; fetch it or restore the correct ledger before retrying" >&2
+        exit 1
+      fi
+      if ! previous_registry=$(git show "$previous_revision:$registry"); then
+        echo "could not read $registry at the ledger revision $previous_revision" >&2
+        exit 1
+      fi
+      assert_hosts_match_ledger "$previous_revision" "$previous_registry"
       previous_public=$(printf '%s' "$previous_registry" | jq -c '[.routes | to_entries[] | select(.value.public) | .key] | sort')
       previous_origins=$(printf '%s' "$previous_registry" | jq -c '.routes | with_entries(select(.value.public)) | map_values(.proxy)')
       previous_ingress=$(printf '%s' "$previous_registry" | jq -c '.cloudflare.tunnel.ingressHost')

@@ -143,9 +143,13 @@ args@{
         runtimeInputs = [ pkgs.coreutils ];
         text = ''
           : "''${SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG:?test privilege log is required}"
-          printf '%s\n' "$*" >> "$SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG"
-          if [[ ''${1:-} == cat && ''${SERVICE_PUBLICATION_TEST_DENY_REVISION_READ:-} == 1 ]]; then
-            exit 1
+          if [[ ''${1:-} == */bin/python3 && ''${4:-} == *-service-publication-ledger-probe.py && ''${6:-} == last-successful-revision ]]; then
+            printf 'probe ledger %s/%s\n' "$5" "$6" >> "$SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG"
+            if [[ ''${SERVICE_PUBLICATION_TEST_DENY_REVISION_READ:-} == 1 ]]; then
+              exit 1
+            fi
+          else
+            printf '%s\n' "$*" >> "$SERVICE_PUBLICATION_TEST_PRIVILEGE_LOG"
           fi
           exec "$@"
         '';
@@ -211,6 +215,10 @@ args@{
                 exit 1
               fi
             ''}
+            ${lib.optionalString (name == "gum") ''
+              [[ -t 0 && -t 2 ]] || exit 2
+              exit "''${SERVICE_PUBLICATION_TEST_GUM_STATUS:?unexpected confirmation prompt}"
+            ''}
             ${lib.optionalString (name == "service-publication-smoke") ''
               if [[ ''${1:-} == lan ]]; then
                 if [[ ''${SERVICE_PUBLICATION_ALLOW_UNPUBLISHED_DNS:-} == 1 ]]; then
@@ -255,6 +263,7 @@ args@{
       };
       servicePublicationDeployTestTool = pkgs.callPackage "${rootPath}/pkgs/service-publication-deploy" {
         colmena = servicePublicationDeployTestCommand "colmena";
+        gum = servicePublicationDeployTestCommand "gum";
         nix-output-monitor = servicePublicationDeployTestCommand "nom";
         privilegeCommand = lib.getExe servicePublicationDeployTestPrivilege;
         servicePublicationSmoke = servicePublicationDeployTestCommand "service-publication-smoke";
@@ -706,11 +715,29 @@ args@{
 
             run_deploy() { "$deploy/bin/service-publication-deploy" "$@"; }
 
+            run_pty() {
+              TERM=xterm-256color SHELL=${lib.getExe pkgs.bash} script -qec "$1" /dev/null </dev/null
+            }
+
             run_terminal_apply() {
-              # Give only stderr a PTY, even when running under the Nix builder.
-              TERM=xterm-256color SHELL=${lib.getExe pkgs.bash} script -qec \
-                'exec "$deploy/bin/service-publication-deploy" apply </dev/null >terminal-apply.log' \
-                /dev/null </dev/null
+              # Give only stderr a PTY for the build UI, not for bootstrap.
+              run_pty 'exec "$deploy/bin/service-publication-deploy" apply </dev/null >terminal-apply.log'
+            }
+
+            assert_bootstrap_refused() {
+              local reason=$1
+              shift
+              rm -f "$command_log" "$privilege_log" "$smoke_count"
+              if "$@"; then
+                echo "$reason unexpectedly authorized a deploy" >&2
+                exit 1
+              fi
+              grep -Fqx "probe ledger $state_arg/last-successful-revision" "$privilege_log"
+              if grep -Eq '^(colmena |nom |service-publication-tofu apply)' "$command_log" ||
+                grep -Eq '^(install |tee )' "$privilege_log"; then
+                echo "$reason reached a build, deployment, or ledger write" >&2
+                exit 1
+              fi
             }
 
             assert_lan_dns_phases() {
@@ -735,11 +762,14 @@ args@{
               exit 1
             fi
 
-            if run_deploy apply; then
-              echo "first apply succeeded without bootstrap authorization" >&2
+            assert_bootstrap_refused 'missing state directory without authorization' run_deploy apply
+            assert_bootstrap_refused 'piped yes with only stderr on a TTY' run_pty \
+              'printf "yes\n" | "$deploy/bin/service-publication-deploy" apply >terminal-apply.log'
+            if grep -q '^gum ' "$command_log"; then
+              echo "bootstrap prompted with non-terminal stdin" >&2
               exit 1
             fi
-            [[ ! -e $revision_file ]]
+            [[ ! -e $state_dir ]]
 
             rm -f "$command_log" "$privilege_log" "$smoke_count"
             TERM=xterm-256color SERVICE_PUBLICATION_BOOTSTRAP=1 run_deploy apply 2> bootstrap.log
@@ -754,9 +784,24 @@ args@{
             grep -Fq "tee $state_arg/last-successful-revision" "$privilege_log"
             assert_lan_dns_phases
 
+            # Keep the state directory but remove the ledger; this is also a
+            # first run, and only a positive terminal confirmation authorizes it.
+            rm "$revision_file"
+            interactive_apply='exec "$deploy/bin/service-publication-deploy" apply'
+            SERVICE_PUBLICATION_TEST_GUM_STATUS=1 assert_bootstrap_refused \
+              'declined terminal confirmation' run_pty "$interactive_apply"
+            grep -Eq '^gum confirm .*--default=false( |$)' "$command_log"
+            [[ -d $state_dir && ! -e $revision_file && ! -L $revision_file ]]
+
+            rm -f "$command_log" "$privilege_log" "$smoke_count"
+            SERVICE_PUBLICATION_TEST_GUM_STATUS=0 run_pty "$interactive_apply"
+            grep -Eq '^gum confirm .*--default=false( |$)' "$command_log"
+            grep -Fqx 'service-publication-tofu apply' "$command_log"
+            [[ $(<"$revision_file") == "$expected_revision" ]]
+
             rm -f "$command_log" "$privilege_log" "$smoke_count"
             SERVICE_PUBLICATION_ALLOW_UNPUBLISHED_DNS=1 run_deploy apply
-            grep -Fqx "cat $state_arg/last-successful-revision" "$privilege_log"
+            grep -Fqx "probe ledger $state_arg/last-successful-revision" "$privilege_log"
             [[ $(<"$revision_file") == "$expected_revision" ]]
             assert_lan_dns_phases
 
@@ -771,12 +816,29 @@ args@{
               exit 1
             fi
 
-            rm -f "$command_log" "$privilege_log" "$smoke_count"
-            if SERVICE_PUBLICATION_TEST_DENY_REVISION_READ=1 run_deploy apply; then
-              echo "apply succeeded with unreadable revision state and no bootstrap authorization" >&2
-              exit 1
-            fi
+            SERVICE_PUBLICATION_TEST_DENY_REVISION_READ=1 assert_bootstrap_refused \
+              'denied ledger read' run_deploy apply
+            SERVICE_PUBLICATION_TEST_DENY_REVISION_READ=1 SERVICE_PUBLICATION_BOOTSTRAP=1 \
+              assert_bootstrap_refused 'denied ledger read with bootstrap flag' run_deploy apply
             [[ $(<"$revision_file") == "$expected_revision" ]]
+
+            : > "$revision_file"
+            SERVICE_PUBLICATION_BOOTSTRAP=1 assert_bootstrap_refused 'empty ledger' run_deploy apply
+            [[ -f $revision_file && ! -s $revision_file ]]
+            printf '%s\n' 'not a commit id' > "$revision_file"
+            SERVICE_PUBLICATION_BOOTSTRAP=1 assert_bootstrap_refused 'corrupt ledger' run_deploy apply
+            [[ $(<"$revision_file") == 'not a commit id' ]]
+
+            # A valid target would deploy successfully if the probe followed
+            # the symlink. Refusal must leave both the link and target intact.
+            mv "$revision_file" "$revision_file.target"
+            printf '%s\n' "$expected_revision" > "$revision_file.target"
+            ln -s "$revision_file.target" "$revision_file"
+            SERVICE_PUBLICATION_BOOTSTRAP=1 assert_bootstrap_refused 'symlink ledger' run_deploy apply
+            [[ $(readlink "$revision_file") == "$revision_file.target" ]]
+            [[ $(<"$revision_file.target") == "$expected_revision" ]]
+            rm "$revision_file"
+            mv "$revision_file.target" "$revision_file"
 
             printf ' \n' >> infra/service-publication/registry.json
             rm -f "$command_log" "$privilege_log" "$smoke_count"
