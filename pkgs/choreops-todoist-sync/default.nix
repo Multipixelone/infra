@@ -48,16 +48,35 @@ writeShellApplication {
       printf '%s' "$body"
     }
 
+    # HA may restart during activation. Only retry failure to connect (curl 7):
+    # a timeout or HTTP error could mean a claim/approval already took effect.
+    ha_request() {
+      local retries=12 rc response
+      while :; do
+        if response="$(curl -sS --connect-timeout 2 --max-time 30 -H "Authorization: Bearer $ha_token" "$@")"; then
+          printf '%s' "$response"
+          return 0
+        else
+          rc=$?
+        fi
+        if [ "$rc" -ne 7 ] || [ "$retries" -eq 0 ]; then
+          return "$rc"
+        fi
+        log "HA unavailable; retrying in 5s ($retries retries left)"
+        retries=$((retries - 1))
+        sleep 5
+      done
+    }
+
     hget() {
-      curl -sS -H "Authorization: Bearer $ha_token" "$HA_URL$1"
+      ha_request --fail "$HA_URL$1"
     }
 
     hpost() {
       local path="$1" json="$2"
       local out status body
-      out="$(curl -sS -w $'\n%{http_code}' \
-        -H "Authorization: Bearer $ha_token" -H 'Content-Type: application/json' \
-        -d "$json" "$HA_URL$path")"
+      out="$(ha_request -w $'\n%{http_code}' -H 'Content-Type: application/json' \
+        -d "$json" "$HA_URL$path")" || return $?
       status="''${out##*$'\n'}"
       body="''${out%$'\n'*}"
       if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
