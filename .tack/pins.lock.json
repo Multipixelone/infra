@@ -299,9 +299,9 @@
     "type": "github",
     "owner": "Multipixelone",
     "repo": "dvp",
-    "rev": "2c0b60f837bde8290bfbe5e4b1eac32295740bc2",
-    "narHash": "sha256-cM/udr9s8r8Zii3ucHj/x+bTLFpUD56a1NqBzF2E3mg=",
-    "lastModified": 1795764870
+    "rev": "6c169e8ff707609957dca468989b18e7ae9557d8",
+    "narHash": "sha256-5KYMok9b9dNA+pvEznNvRfYj4tunUahItxJw8fOVhaM=",
+    "lastModified": 1797380303
   },
   "euphony": {
     "type": "github",
