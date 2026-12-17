@@ -4,7 +4,7 @@ ROOM = "room-lights"
 SEGMENTS = (("nanoleaf", 0, 6, True), ("bedroom", 0, 132, True))
 STAIRS = 7
 LOFT = 133
-NIGHT_LEVEL = 0.01
+NIGHT_LEVEL = 0.025
 NIGHT_SECONDS = 1800
 WAKE_SECONDS = 600
 # Cover the stock transition (at most five seconds) during the change.

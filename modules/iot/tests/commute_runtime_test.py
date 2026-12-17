@@ -21,6 +21,9 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 from commute_controls_test import ROOT, add_ha_package
 
+NANO_BRIGHTNESS = "bedroom_nanoleaf_brightness"
+WLED_BRIGHTNESS = "bedroom_wled_brightness"
+
 
 def capture(nixpkgs, *, bedroom=False):
     """Merge the actual contributing modules, not Python copies of their logic."""
@@ -67,7 +70,10 @@ def capture(nixpkgs, *, bedroom=False):
                 home dashboard
                 (import (ROOT + "/modules/bedroom-lighting.nix")).configurations.nixos.iot.module
                 (import (ROOT + "/modules/iot/bedroom-lighting.nix")).configurations.nixos.iot.module
-                { bedroomLighting.enable = lib.mkForce BEDROOM; }
+                {
+                  bedroomLighting.enable = lib.mkForce BEDROOM;
+                  age.secrets.nanoleaf-token.path = PRIVATE + "/unused-nanoleaf-token";
+                }
                 (import (ROOT + "/modules/iot/meds-reminder.nix")).configurations.nixos.iot.module
                 (import (ROOT + "/modules/iot/commutecompass-alarm.nix")).configurations.nixos.iot.module
                 (if builtins.pathExists (ROOT + "/modules/iot/commutecompass-wake-window.nix") then
@@ -146,6 +152,10 @@ class Runtime:
         # component; None means a genuinely new install with no file.
         self.restore_file = restore_file
         self.calls = []
+        self.brightness_calls = {
+            name: [] for name in (NANO_BRIGHTNESS, WLED_BRIGHTNESS)
+        }
+        self.brightness_statuses = {}
         self.fail_targets = set()
         self.removers = []
         self.scripts = {}
@@ -156,7 +166,7 @@ class Runtime:
         import socket
 
         from homeassistant import loader
-        from homeassistant.core import HomeAssistant
+        from homeassistant.core import HomeAssistant, SupportsResponse
         from homeassistant.setup import async_setup_component
         from homeassistant.util import dt
 
@@ -290,6 +300,13 @@ class Runtime:
         }.items():
             for service in services:
                 self.hass.services.async_register(domain, service, self.device)
+        for service in self.brightness_calls:
+            self.hass.services.async_register(
+                "rest_command",
+                service,
+                self.brightness_device,
+                supports_response=SupportsResponse.OPTIONAL,
+            )
         # Scheduler clock: HA's time trackers use these module aliases.
         from homeassistant.helpers import event as ha_event
 
@@ -319,6 +336,14 @@ class Runtime:
         await self.hass.async_stop(force=True)
         self.stack.close()
         self.temp.cleanup()
+
+    async def brightness_device(self, call):
+        self.brightness_calls[call.service].append(dict(call.data))
+        return {
+            "status": self.brightness_statuses.get(call.service, 204),
+            "content": "",
+            "headers": {},
+        }
 
     async def device(self, call):
         data = dict(call.data)
@@ -1101,6 +1126,209 @@ def run_tests(generated, selected=(), excluded=()):
             raw = runtime.state("input_text.bedroom_lighting_request")
             self.assertTrue(raw.startswith("v1:"), raw)
             return json.loads(raw[3:])
+
+        async def set_bedroom_override(self, runtime, value):
+            await runtime.set(
+                "select.fairy_lights_live_override", value, {"options": ["0", "1", "2"]}
+            )
+
+        def assert_bedroom_brightness(self, runtime, *, nano=(), wled=()):
+            for service, values in ((NANO_BRIGHTNESS, nano), (WLED_BRIGHTNESS, wled)):
+                calls = runtime.brightness_calls[service]
+                self.assertEqual(
+                    calls, [{"brightness": value} for value in values], service
+                )
+                for call in calls:
+                    self.assertIs(type(call["brightness"]), int, service)
+                calls.clear()
+
+        async def test_bedroom_brightness_rest_payloads(self):
+            """Catch device payloads that change power/effects or propagate WLED sync."""
+            from homeassistant.helpers.template import Template
+
+            async with Runtime(generated) as runtime:
+                commands = generated["hass"].get("rest_command", {})
+                for service, method, values in (
+                    (NANO_BRIGHTNESS, "PUT", (14, 70)),
+                    (WLED_BRIGHTNESS, "POST", (210, 245)),
+                ):
+                    with self.subTest(service=service):
+                        self.assertIn(service, commands)
+                        command = commands[service]
+                        self.assertEqual(command.get("method", "get").upper(), method)
+                        payload = Template(command["payload"], runtime.hass)
+                        for brightness in values:
+                            rendered = payload.async_render(
+                                {"brightness": brightness}, parse_result=False
+                            )
+                            expected = (
+                                {"brightness": {"value": brightness, "duration": 0}}
+                                if service == NANO_BRIGHTNESS
+                                else {"bri": brightness, "udpn": {"nn": True}}
+                            )
+                            # JSON comparison ignores formatting, not number/bool types.
+                            self.assertEqual(
+                                json.dumps(json.loads(rendered), sort_keys=True),
+                                json.dumps(expected, sort_keys=True),
+                            )
+
+        async def test_bedroom_brightness_manual_and_off(self):
+            """Manual requests cap immediately; reruns and Off never write caps."""
+            async with Runtime(generated) as runtime:
+                await runtime.set("input_text.commute_alarm_light_owner", "v1:{}")
+                await self.set_bedroom_override(runtime, "0")
+                # Fresh Off cannot be hidden by dedup from an earlier scene.
+                await runtime.run("bedroom_lighting", command="off")
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime)
+                for mode, nano, wled in (("day", 70, 245), ("night", 14, 210)):
+                    with self.subTest(mode=mode):
+                        await runtime.run("bedroom_lighting", command=mode)
+                        await runtime.run_automation("bedroom_lighting_brightness")
+                        self.assert_bedroom_brightness(
+                            runtime, nano=(nano,), wled=(wled,)
+                        )
+                        runtime.now += timedelta(minutes=1)
+                        await runtime.run_automation("bedroom_lighting_brightness")
+                        self.assert_bedroom_brightness(runtime)
+
+        async def test_bedroom_brightness_scheduled_night_waits_for_fade_end(self):
+            """Catch applying the Night cap while the renderer is still fading."""
+            from zoneinfo import ZoneInfo
+
+            from homeassistant.util import dt
+
+            async with Runtime(generated) as runtime:
+                runtime.stack.enter_context(
+                    patch.object(dt, "DEFAULT_TIME_ZONE", ZoneInfo("America/New_York"))
+                )
+                await runtime.set("input_text.commute_alarm_light_owner", "v1:{}")
+                await self.set_bedroom_override(runtime, "0")
+                runtime.now = datetime(2026, 11, 4, 5, 59, tzinfo=UTC)
+                await runtime.run("bedroom_lighting", command="day")
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime, nano=(70,), wled=(245,))
+
+                runtime.now = datetime(2026, 11, 4, 6, 0, tzinfo=UTC)  # 01:00 local
+                await runtime.run("bedroom_lighting", command="tick")
+                self.assertEqual(self.bedroom_request(runtime)["mode"], "night")
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime)
+                runtime.now = datetime(2026, 11, 4, 6, 29, 59, tzinfo=UTC)
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime)
+                runtime.now += timedelta(seconds=1)
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime, nano=(14,), wled=(210,))
+
+        async def test_bedroom_brightness_respects_wled_override(self):
+            """Override blocks only WLED; clearing it lets that device catch up."""
+            async with Runtime(generated) as runtime:
+                await runtime.set("input_text.commute_alarm_light_owner", "v1:{}")
+                await self.set_bedroom_override(runtime, "1")
+                await runtime.run("bedroom_lighting", command="night")
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime, nano=(14,))
+
+                await self.set_bedroom_override(runtime, "0")
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime, wled=(210,))
+
+        async def test_bedroom_brightness_invalid_owner(self):
+            """An invalid owner mapping must not authorize caps or consume Night."""
+            owner = "input_text.commute_alarm_light_owner"
+            async with Runtime(generated) as runtime:
+                await runtime.set(owner, "v1:{}")
+                await self.set_bedroom_override(runtime, "0")
+                await runtime.run("bedroom_lighting", command="night")
+                self.assertEqual(self.bedroom_request(runtime)["mode"], "night")
+
+                await runtime.set(owner, 'v1:{"p":"released"}')
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime)
+
+                await runtime.set(owner, "v1:{}")
+                await runtime.run_automation("bedroom_lighting_brightness")
+                self.assert_bedroom_brightness(runtime, nano=(14,), wled=(210,))
+
+        async def test_bedroom_brightness_tracks_wake_lease(self):
+            """Catch stale wake caps or interference with HA's native fallback fade."""
+            owner_entity = "input_text.commute_alarm_light_owner"
+            # Keep override at 0 even for fallback: during take it hasn't
+            # changed yet, and during held a control change must not grant REST
+            # permission while the native fade still owns WLED.
+            for phase in ("link", "take", "held"):
+                with self.subTest(phase=phase):
+                    async with Runtime(generated) as runtime:
+                        await self.window(runtime)
+                        await self.set_bedroom_override(runtime, "0")
+                        await runtime.run("commute_alarm_reconcile")
+                        owner = self.owner(runtime)
+                        request = self.bedroom_request(runtime)
+                        self.assertEqual(request["mode"], "wake")
+                        self.assertEqual(owner["p"], "probe")
+
+                        async def lease(record):
+                            await runtime.set(owner_entity, "v1:" + json.dumps(record))
+
+                        if phase == "link":
+                            # Keep the wake request while simulating a released
+                            # or different epoch. No prior success can mask a write.
+                            await lease(dict(owner, p="released", f=False))
+                            await runtime.run_automation("bedroom_lighting_brightness")
+                            self.assert_bedroom_brightness(runtime)
+                            await lease(dict(owner, p="link", w=owner["w"] + 60))
+                            await runtime.run_automation("bedroom_lighting_brightness")
+                            self.assert_bedroom_brightness(runtime)
+                            await lease(owner)
+                            await runtime.set(
+                                "sensor.bedroom_lighting_ack",
+                                request["id"],
+                                {"mode": "wake", "observed": runtime.now.timestamp()},
+                            )
+                            await runtime.run("commute_alarm_reconcile")
+                            self.assertEqual(self.owner(runtime)["p"], "link")
+                        else:
+                            await lease(dict(owner, p=phase))
+                            await runtime.run(
+                                "bedroom_lighting",
+                                command="fallback",
+                                wake_at=owner["w"],
+                            )
+                            self.assertEqual(
+                                self.bedroom_request(runtime)["mode"], "fallback"
+                            )
+
+                        await runtime.run_automation("bedroom_lighting_brightness")
+                        self.assert_bedroom_brightness(
+                            runtime, nano=(70,), wled=(245,) if phase == "link" else ()
+                        )
+
+        async def test_bedroom_brightness_retries_only_failed_device(self):
+            """Catch shared success markers, abort-on-error and treating 204 as failure."""
+            for failing in (NANO_BRIGHTNESS, WLED_BRIGHTNESS):
+                with self.subTest(failing=failing):
+                    async with Runtime(generated) as runtime:
+                        await runtime.set(
+                            "input_text.commute_alarm_light_owner", "v1:{}"
+                        )
+                        await self.set_bedroom_override(runtime, "0")
+                        await runtime.run("bedroom_lighting", command="day")
+                        runtime.brightness_statuses[failing] = 503
+                        await runtime.run_automation("bedroom_lighting_brightness")
+                        self.assert_bedroom_brightness(runtime, nano=(70,), wled=(245,))
+
+                        runtime.brightness_statuses[failing] = 204
+                        runtime.now += timedelta(minutes=1)
+                        await runtime.run_automation("bedroom_lighting_brightness")
+                        self.assert_bedroom_brightness(
+                            runtime,
+                            nano=(70,) if failing == NANO_BRIGHTNESS else (),
+                            wled=(245,) if failing == WLED_BRIGHTNESS else (),
+                        )
+                        runtime.now += timedelta(minutes=1)
+                        await runtime.run_automation("bedroom_lighting_brightness")
+                        self.assert_bedroom_brightness(runtime)
 
         async def test_bedroom_wake(self):
             async with Runtime(generated) as runtime:

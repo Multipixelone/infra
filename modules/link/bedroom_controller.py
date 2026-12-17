@@ -19,6 +19,7 @@ VIRTUAL = "/api/virtuals/" + ROOM
 EFFECTS = VIRTUAL + "/effects"
 TOOLS = "/api/virtuals_tools/" + ROOM
 PREVIOUS_DAY = {**DAY, "config": {**DAY["config"], "reactivity": 0.3}}
+PREVIOUS_NIGHT = {**NIGHT, "config": {**NIGHT["config"], "brightness": 0.01}}
 
 
 def api(method, path, body=None):
@@ -205,6 +206,7 @@ class Controller:
         effect = room["effect"]
         if not (
             matches(effect, NIGHT)
+            or matches(effect, PREVIOUS_NIGHT)
             or matches(effect, DAY)
             or matches(effect, PREVIOUS_DAY)
         ):

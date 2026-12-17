@@ -249,6 +249,15 @@
             group = "hass";
             mode = "0400";
           };
+        }
+        // lib.optionalAttrs bedroomLighting {
+          # Full Nanoleaf state URL (embeds the auth token); read via !include.
+          "nanoleaf-token" = {
+            file = "${inputs.secrets}/iot/nanoleaf-token.age";
+            owner = "hass";
+            group = "hass";
+            mode = "0400";
+          };
         };
 
         # ── Nix-managed automations ────────────────────────────────────────

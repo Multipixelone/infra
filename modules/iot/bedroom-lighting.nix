@@ -21,6 +21,103 @@
         service = "script.bedroom_lighting";
         data = { inherit command; };
       };
+      owner = "input_text.commute_alarm_light_owner";
+      override = "select.fairy_lights_live_override";
+      # Shared by the coordinator and the brightness caps: `stored` is the
+      # parsed v1 ledger.
+      ledgerValid = ''
+        stored is mapping and stored | count == 6
+          and stored.get('base') is sequence and stored.base is not string
+          and stored.base is not mapping and stored.base | count == 3
+          and stored.base[0] in ['idle', 'day', 'night', 'off']
+          and stored.base[1] is integer and stored.base[2] is integer
+          and 0 <= stored.base[1] <= stored.base[2]
+          and stored.get('w') is number and stored.w is not boolean and stored.w >= 0
+          and stored.get('f') is boolean and (stored.w > 0 or not stored.f)
+          and stored.get('c') is number and stored.c is not boolean and stored.c >= 0
+          and (stored.w == 0 or stored.w != stored.c)
+          and stored.get('n') is integer and stored.n >= 0
+          and stored.get('g') is integer and stored.g > 0'';
+
+      num = key: "o.get('${key}') is number and o.get('${key}') is not boolean";
+
+      # Brightness caps for the CURRENT request, re-read at each device write.
+      # Only a valid ledger whose generation matches the published request
+      # authorizes anything; Off/idle and stale or foreign epochs yield none.
+      caps = ''
+        {% set raw = states('${ledger}') %}
+        {% set stored = raw[3:] | from_json(none) if raw.startswith('v1:') else none %}
+        {% set rq = states('${request}') %}
+        {% set req = rq[3:] | from_json(none) if rq.startswith('v1:') else none %}
+        {% set o = states('${owner}') %}
+        {% set o = o[3:] | from_json(none) if o.startswith('v1:') else none %}
+        {# Only explicit v1:{} or a complete alarm owner record (as in the
+           wake-window reconciler) is trusted; partial records fail closed. #}
+        {% set owner_valid = o is mapping and (o | count == 0 or (
+          o.get('p') in ['probe', 'link', 'take', 'held', 'unlink', 'release', 'released']
+          and ${num "w"} and o.w > 0 and ${num "d"} and o.d > 0
+          and o.get('s') is string and (not o.s or o.s | regex_match('^[a-f0-9]{32}$'))
+          and o.get('o') is string and o.get('r') in ['on', 'off']
+          and ${num "c"} and ${num "a"})) %}
+        {% set ns = namespace(id=''', nanoleaf=none, wled=none) %}
+        {% if (${ledgerValid}) and owner_valid and req is mapping %}
+          {% set phase = o.get('p', ''') %}
+          {% set ow = o.get('w', 0) %}
+          {% if stored.w %}
+            {% set mode, start, end = ('fallback' if stored.f else 'wake'), stored.w - ${fadeSeconds}, stored.w %}
+          {% else %}
+            {% set mode, start, end = stored.base %}
+          {% endif %}
+          {% set id = '%032x' | format(stored.g) %}
+          {% if req == dict(id=id, mode=(mode if mode != 'idle' else 'off'), at=start, end=end) %}
+            {% set ns.id = id %}
+            {% if mode in ['day', 'night']
+               and not (ow > 0 and ow != stored.c and phase in ['probe', 'link', 'take', 'held'])
+               and (end - start <= 3 or as_timestamp(now()) >= end) %}
+              {# Manual selections cap at once; scheduled Night after its fade. #}
+              {% set ns.nanoleaf = 70 if mode == 'day' else 14 %}
+              {% set ns.wled = 245 if mode == 'day' else 210 %}
+            {% elif mode == 'wake' and ow == stored.w and phase == 'link' %}
+              {% set ns.nanoleaf = 70 %}
+              {% set ns.wled = 245 %}
+            {% elif mode == 'fallback' and ow == stored.w and phase in ['take', 'held'] %}
+              {# HA's native fade owns WLED; cap Nanoleaf only. #}
+              {% set ns.nanoleaf = 70 %}
+            {% endif %}
+            {% if phase in ['take', 'held', 'release'] or states('${override}') != '0' %}
+              {% set ns.wled = none %}
+            {% endif %}
+          {% endif %}
+        {% endif %}
+        {{ dict(id=ns.id, nanoleaf=ns.nanoleaf, wled=ns.wled) }}
+      '';
+      # Each device authorizes, writes and records success independently:
+      # one failure never blocks or marks the other.
+      applyCap = key: helper: [
+        { variables."${key}_caps" = caps; }
+        {
+          "if" = [
+            (when "{{ ${key}_caps.${key} is integer and states('${helper}') != ${key}_caps.id }}")
+          ];
+          "then" = [
+            {
+              service = "rest_command.bedroom_${key}_brightness";
+              data.brightness = "{{ ${key}_caps.${key} }}";
+              response_variable = "${key}_response";
+              continue_on_error = true;
+            }
+            {
+              "if" = [
+                (when ''
+                  {{ ${key}_response is defined and ${key}_response is mapping
+                     and ${key}_response.status is integer and 200 <= ${key}_response.status < 300 }}
+                '')
+              ];
+              "then" = [ (setText helper "{{ ${key}_caps.id }}") ];
+            }
+          ];
+        }
+      ];
     in
     lib.mkIf (config.bedroomLighting.enable or false) {
       services.home-assistant.config.input_text = {
@@ -32,6 +129,37 @@
         bedroom_lighting_request = {
           name = "Bedroom lighting renderer request";
           max = 255;
+        };
+        # Explicit empty initial: after a restart, caps are reapplied once.
+        bedroom_lighting_nanoleaf_applied = {
+          name = "Bedroom Nanoleaf applied brightness request";
+          max = 32;
+          initial = "";
+        };
+        bedroom_lighting_wled_applied = {
+          name = "Bedroom WLED applied brightness request";
+          max = 32;
+          initial = "";
+        };
+      };
+
+      # Brightness only: no power, effect or color fields; WLED never
+      # propagates the change over UDP sync.
+      services.home-assistant.config.rest_command = {
+        bedroom_nanoleaf_brightness = {
+          # The secret is the full device URL including its auth token.
+          url = "!include ${config.age.secrets.nanoleaf-token.path}";
+          method = "put";
+          content_type = "application/json";
+          timeout = 5;
+          payload = ''{"brightness": {"value": {{ brightness | int }}, "duration": 0}}'';
+        };
+        bedroom_wled_brightness = {
+          url = "http://192.168.5.12/json/state";
+          method = "post";
+          content_type = "application/json";
+          timeout = 5;
+          payload = ''{"bri": {{ brightness | int }}, "udpn": {"nn": true}}'';
         };
       };
 
@@ -74,20 +202,7 @@
                 # base is [mode, start, end]; w is active wake, f is fallback;
                 # c fences terminal wake epochs, n records the scheduled Night,
                 # and g is the monotonically increasing request generation.
-                valid = ''
-                  {{ stored is mapping and stored | count == 6
-                     and stored.get('base') is sequence and stored.base is not string
-                     and stored.base is not mapping and stored.base | count == 3
-                     and stored.base[0] in ['idle', 'day', 'night', 'off']
-                     and stored.base[1] is integer and stored.base[2] is integer
-                     and 0 <= stored.base[1] <= stored.base[2]
-                     and stored.get('w') is number and stored.w is not boolean and stored.w >= 0
-                     and stored.get('f') is boolean and (stored.w > 0 or not stored.f)
-                     and stored.get('c') is number and stored.c is not boolean and stored.c >= 0
-                     and (stored.w == 0 or stored.w != stored.c)
-                     and stored.get('n') is integer and stored.n >= 0
-                     and stored.get('g') is integer and stored.g > 0 }}
-                '';
+                valid = "{{ ${ledgerValid} }}";
                 owner_wake = "{{ owner.w if owner is mapping and owner.get('w') is number and owner.get('w') is not boolean else 0 }}";
                 owner_phase = "{{ owner.get('p', '') if owner is mapping else '' }}";
               };
@@ -208,6 +323,32 @@
             }
           ];
           action = [ (call "tick") ];
+        }
+        {
+          id = "bedroom_lighting_brightness";
+          alias = "Bedroom lighting: Nanoleaf and WLED brightness caps";
+          mode = "restart";
+          trigger = [
+            {
+              platform = "state";
+              entity_id = [
+                request
+                owner
+                override
+              ];
+            }
+            {
+              platform = "homeassistant";
+              event = "start";
+            }
+            {
+              platform = "time_pattern";
+              minutes = "/1";
+            }
+          ];
+          action =
+            applyCap "nanoleaf" "input_text.bedroom_lighting_nanoleaf_applied"
+            ++ applyCap "wled" "input_text.bedroom_lighting_wled_applied";
         }
       ];
     };

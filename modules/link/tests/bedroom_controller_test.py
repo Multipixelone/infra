@@ -21,6 +21,26 @@ def day_effect(reactivity, **config):
     return {**DAY, "config": {**DAY["config"], "reactivity": reactivity, **config}}
 
 
+def previous_night_effect(**config):
+    # Keep the saved 1% preset independent of the current Night preset.
+    return {
+        "type": "gradient",
+        "config": {
+            "gradient": (
+                "linear-gradient(90deg, rgb(141, 0, 255) 0%, rgb(141, 0, 255) 10%, "
+                "rgb(64, 0, 255) 26%, rgb(224, 0, 187) 48%, rgb(160, 0, 240) 66%, "
+                "rgb(56, 0, 255) 83%, rgb(141, 0, 255) 100%)"
+            ),
+            "brightness": 0.01,
+            "speed": 1.0,
+            "gradient_roll": 0.05,
+            "background_color": "#000000",
+            "blur": 0,
+            **config,
+        },
+    }
+
+
 class ControllerTest(unittest.TestCase):
     def setUp(self):
         self.room = {
@@ -149,11 +169,20 @@ class ControllerTest(unittest.TestCase):
                     self.calls[0][:2], ("POST", "/api/virtuals_tools/room-lights")
                 )
                 self.assertEqual(self.calls[0][2]["ramp"], 1800000)
-                self.assertEqual(self.calls[0][2]["brightness"], 0.01)
+                self.assertEqual(self.calls[0][2]["brightness"], 0.025)
                 self.assertEqual(
                     self.calls[1], ("POST", "/api/virtuals/room-lights/effects", NIGHT)
                 )
-                self.assertEqual(self.calls[1][2]["config"]["brightness"], 0.01)
+                self.assertEqual(self.calls[1][2]["config"]["brightness"], 0.025)
+
+    def test_migrates_previous_night(self):
+        for mode, target in (("night", NIGHT), ("day", DAY)):
+            with self.subTest(mode=mode):
+                self.room["effect"] = previous_night_effect()
+                self.calls.clear()
+                controller = Controller(self.controller.call)
+                controller.update(request(mode, 100, 103, 100), 100)
+                self.assertEqual(self.calls, [("POST", EFFECTS, target)])
 
     def test_wake_then_fallback_does_not_restart(self):
         self.room["effect"] = NIGHT
@@ -190,6 +219,7 @@ class ControllerTest(unittest.TestCase):
             ("effect", {"type": "other"}),
             ("effect", day_effect(0.3, brightness=0.5)),
             ("effect", day_effect(0.8, brightness=0.5)),
+            ("effect", previous_night_effect(speed=2.0)),
         ]:
             original = self.room[key]
             self.room[key] = value
