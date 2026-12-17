@@ -471,11 +471,11 @@
             # Shared programs.mcp headers use Claude-style placeholders;
             # OpenCode expands {env:VAR} in the server process environment.
             mcp.servers = mcpServers // {
-              websearch = {
-                type = "remote";
-                url = "https://search.parallel.ai/mcp";
+              websearch = mcpServers.websearch // {
                 disabled = false;
-                headers.Authorization = "Bearer {env:PARALLEL_API_KEY}";
+                headers = mcpServers.websearch.headers // {
+                  Authorization = "Bearer {env:PARALLEL_API_KEY}";
+                };
               };
             };
             plugins = [

@@ -31,6 +31,9 @@
         ## Rules
         System config: Nix only in `/home/tunnel/Documents/Git/infra`. Read repo `CLAUDE.md` / `AGENTS.md` before edits.
 
+        ## Web search
+        Use `web_search` in `fast` mode for routine lookups. Choose `advanced` for multi-source comparisons, obscure issues, or when a refined fast search still lacks evidence. Use `web_fetch` for known URLs.
+
         ## Commits
         Always use Conventional Commits: `type(scope): imperative summary`. Types: feat/fix/refactor/perf/docs/test/build/ci/chore/revert. Add a scope when useful (host/module); lowercase summary, no trailing period, header ≤72 characters. Explain why in the body when non-obvious; mark breaking changes with `!` and/or `BREAKING CHANGE:`. One logical change per commit.
 
@@ -76,7 +79,10 @@
           };
           websearch = {
             type = "http";
-            url = "https://search.parallel.ai/mcp";
+            url = "https://mcp.parallel.ai/mcp?tools=web_search,web_fetch";
+            headers."x-parallel-mcp-config" = builtins.toJSON {
+              web_search.model_choice = [ "mode" ];
+            };
             headers.Authorization = "Bearer \${PARALLEL_API_KEY}";
           };
         };
