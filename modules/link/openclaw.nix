@@ -137,6 +137,21 @@ in
         ''
         + builtins.readFile ./openclaw_audio_config_patch.py;
       };
+      # Same Parallel MCP server as modules/shell/ai/shared.nix, taken from the
+      # evaluated HM definition. Headers keep the ${PARALLEL_API_KEY}
+      # placeholder, which OpenClaw expands from the unit's EnvironmentFile;
+      # this JSON is nonsecret and lands in the store.
+      hmConfig = config.home-manager.users.tunnel;
+      websearchServer = hmConfig.programs.mcp.servers.websearch;
+      openclawMcpServer = pkgs.writeText "openclaw-mcp-websearch.json" (
+        builtins.toJSON {
+          name = "websearch";
+          server = {
+            inherit (websearchServer) url headers;
+            transport = "streamable-http";
+          };
+        }
+      );
       gatewayPath = lib.makeBinPath [
         openclawWhisper
         openclawChromium
@@ -231,7 +246,13 @@ in
         systemd.user.services.openclaw-gateway = {
           Unit = {
             Description = "OpenClaw gateway";
-            After = [ "network-online.target" ];
+            # Order after agenix (decrypts the EnvironmentFile secret) without
+            # Wants: it is a RemainAfterExit=no oneshot pulled in by
+            # default.target, so Wants would redecrypt on every restart.
+            After = [
+              "network-online.target"
+              "agenix.service"
+            ];
             Wants = [ "network-online.target" ];
           };
           Service = {
@@ -242,7 +263,7 @@ in
             ExecStartPre = [
               "${openclawTempCleanup}"
               "${openclawGatewayBootstrap}"
-              "${openclawAudioConfigPatch}/bin/openclaw-audio-config-patch ${openclawStateDir}/openclaw.json ${openclawWhisper}/bin/openclaw-whisper ${openclawChromium}/bin/openclaw-chromium"
+              "${openclawAudioConfigPatch}/bin/openclaw-audio-config-patch --mcp-server ${openclawMcpServer} ${openclawStateDir}/openclaw.json ${openclawWhisper}/bin/openclaw-whisper ${openclawChromium}/bin/openclaw-chromium"
             ];
             ExecStart = "${openclawBin} gateway --port 18789";
             ExecStopPost = "${openclawTempCleanup}";
@@ -252,6 +273,9 @@ in
             TimeoutStartSec = "30s";
             TimeoutStopSec = "330s";
             KillMode = "mixed";
+            # PARALLEL_API_KEY for the websearch MCP Authorization placeholder;
+            # systemd reads the agenix file, never the Nix evaluation.
+            EnvironmentFile = hmConfig.age.secrets.parallel.path;
             Environment = [
               "HOME=/home/tunnel"
               "PATH=/home/tunnel/.local/bin:/home/tunnel/.nix-profile/bin:${openclawPrefix}/bin:/home/tunnel/bin:/run/current-system/sw/bin:${gatewayPath}"

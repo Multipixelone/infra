@@ -8,8 +8,116 @@ import sys
 import tempfile
 from pathlib import Path
 
+MCP_NAME = "websearch"
+MCP_ENDPOINT = "https://mcp.parallel.ai/mcp"
+MCP_TRANSPORT = "streamable-http"
+MCP_AUTHORIZATION = "Bearer ${PARALLEL_API_KEY}"
+MCP_CONFIG_HEADER = "x-parallel-mcp-config"
+# Keys that would make an existing entry stdio, or shadow managed auth/tools.
+MCP_CONFLICT_KEYS = (
+    "command",
+    "args",
+    "env",
+    "cwd",
+    "workingDirectory",
+    "auth",
+    "oauth",
+    "toolFilter",
+)
 
-def patch_config(config, command, browser_command=None):
+
+class McpServerConflict(ValueError):
+    """An unmanaged server already uses the managed name; never overwrite it."""
+
+
+def validate_mcp_server(spec):
+    # Nonsecret Nix-rendered definition: the credential is only a placeholder.
+    if not isinstance(spec, dict) or set(spec) != {"name", "server"}:
+        raise ValueError("mcp spec must contain exactly name and server")
+    server = spec["server"]
+    if spec["name"] != MCP_NAME:
+        raise ValueError("mcp server name must be websearch")
+    if not isinstance(server, dict) or set(server) != {"url", "transport", "headers"}:
+        raise ValueError("mcp server must contain exactly url, transport, headers")
+    if not isinstance(server["url"], str) or not server["url"].startswith(
+        MCP_ENDPOINT + "?"
+    ):
+        raise ValueError("mcp server url must be the Parallel endpoint")
+    if server["transport"] != MCP_TRANSPORT:
+        raise ValueError("mcp server transport must be streamable-http")
+    headers = server["headers"]
+    if not isinstance(headers, dict) or not all(
+        isinstance(value, str) for value in headers.values()
+    ):
+        raise TypeError("mcp server headers must map strings to strings")
+    if headers.get("Authorization") != MCP_AUTHORIZATION:
+        raise ValueError("mcp authorization header must be the placeholder")
+    if MCP_CONFIG_HEADER not in headers:
+        raise ValueError("mcp config header is required")
+    return server
+
+
+def patch_mcp(result, spec):
+    managed = validate_mcp_server(spec)
+    mcp = result.setdefault("mcp", {})
+    if not isinstance(mcp, dict):
+        raise TypeError("mcp must be an object")
+    servers = mcp.setdefault("servers", {})
+    if not isinstance(servers, dict):
+        raise TypeError("mcp servers must be an object")
+    existing = servers.get(MCP_NAME, {})
+    if not isinstance(existing, dict):  # includes an explicit null entry
+        raise McpServerConflict("mcp server entry must be an object")
+    url = existing.get("url", managed["url"])
+    if (
+        any(key in existing for key in MCP_CONFLICT_KEYS)
+        or not isinstance(url, str)
+        or not (url == MCP_ENDPOINT or url.startswith(MCP_ENDPOINT + "?"))
+        or existing.get("transport", MCP_TRANSPORT) != MCP_TRANSPORT
+    ):
+        raise McpServerConflict("existing mcp server conflicts with managed one")
+    old_headers = existing.get("headers", {})
+    if not isinstance(old_headers, dict):
+        raise TypeError("existing mcp server headers must be an object")
+    # Managed header names replace case-insensitively; unrelated headers and
+    # other per-server settings (timeouts, ...) are preserved.
+    managed_keys = {key.lower() for key in managed["headers"]}
+    headers = {
+        key: value
+        for key, value in old_headers.items()
+        if key.lower() not in managed_keys
+    }
+    headers.update(managed["headers"])
+    existing.update(url=managed["url"], transport=MCP_TRANSPORT, headers=headers)
+    if "enabled" in existing:
+        existing["enabled"] = True
+    servers[MCP_NAME] = existing
+
+    # The MCP server provides search/fetch; disable native duplicates while
+    # preserving every other web setting.
+    web = result["tools"].setdefault("web", {})
+    if not isinstance(web, dict):
+        raise TypeError("tools.web must be an object")
+    for key in ("search", "fetch"):
+        section = web.setdefault(key, {})
+        if not isinstance(section, dict):
+            raise TypeError("tools.web entries must be objects")
+        section["enabled"] = False
+    # Obsolete native Parallel provider: rejected without its plugin even
+    # when disabled. Other providers are left untouched.
+    if web["search"].get("provider") == "parallel":
+        del web["search"]["provider"]
+
+
+def load_mcp_spec(filename):
+    return json.loads(
+        Path(filename).read_bytes(),
+        object_pairs_hook=reject_duplicates,
+        parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite JSON")),
+    )
+
+
+def patch_config(config, command, browser_command=None, mcp_spec=None):
     result = copy.deepcopy(config)
     try:
         models = result["tools"]["media"]["models"]
@@ -91,6 +199,8 @@ def patch_config(config, command, browser_command=None):
                 file=sys.stderr,
             )
         browser.update(enabled=True, headless=True, executablePath=browser_command)
+    if mcp_spec is not None:
+        patch_mcp(result, mcp_spec)
     return result
 
 
@@ -117,7 +227,7 @@ def identity(metadata):
     )
 
 
-def patch_file(filename, command, browser_command=None):
+def patch_file(filename, command, browser_command=None, mcp_spec=None):
     path = Path(filename)
     original_stat = path.lstat()
     if not stat.S_ISREG(original_stat.st_mode) or original_stat.st_uid != os.getuid():
@@ -131,7 +241,7 @@ def patch_file(filename, command, browser_command=None):
         object_pairs_hook=reject_duplicates,
         parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite JSON")),
     )
-    updated = patch_config(config, command, browser_command)
+    updated = patch_config(config, command, browser_command, mcp_spec)
     if updated == config:
         return False
     replacement = (json.dumps(updated, ensure_ascii=False, indent=2) + "\n").encode()
@@ -174,16 +284,21 @@ def patch_file(filename, command, browser_command=None):
 
 
 def main():
-    if len(sys.argv) not in (3, 4):
+    args = sys.argv[1:]
+    mcp_file = None
+    # Optional leading flag keeps the positional convention unchanged.
+    if len(args) >= 2 and args[0] == "--mcp-server":
+        mcp_file, args = args[1], args[2:]
+    if len(args) not in (2, 3):
         print(
-            "usage: openclaw-audio-config-patch CONFIG COMMAND [BROWSER_COMMAND]",
+            "usage: openclaw-audio-config-patch [--mcp-server SPEC_JSON] "
+            "CONFIG COMMAND [BROWSER_COMMAND]",
             file=sys.stderr,
         )
         return 2
     try:
-        patch_file(
-            sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else None
-        )
+        mcp_spec = load_mcp_spec(mcp_file) if mcp_file is not None else None
+        patch_file(args[0], args[1], args[2] if len(args) == 3 else None, mcp_spec)
     except (OSError, ValueError, TypeError) as error:
         # Do not print JSON contents (which can contain credentials).
         print(

@@ -18,6 +18,18 @@ import openclaw_whisper as whisper  # pyright: ignore[reportImplicitRelativeImpo
 
 COMMAND = "/nix/store/fixture-openclaw-whisper/bin/openclaw-whisper"
 BROWSER_COMMAND = "/nix/store/fixture-openclaw-chromium/bin/openclaw-chromium"
+# Mirror the shape of the public websearch spec in modules/shell/ai/shared.nix.
+WEBSEARCH_SPEC: dict[str, Any] = {
+    "name": "websearch",
+    "server": {
+        "transport": "streamable-http",
+        "url": "https://mcp.parallel.ai/mcp?tools=web_search,web_fetch",
+        "headers": {
+            "Authorization": "Bearer ${PARALLEL_API_KEY}",
+            "x-parallel-mcp-config": '{"web_search":{"model_choice":["mode"]}}',
+        },
+    },
+}
 
 
 def fixture() -> dict[str, Any]:
@@ -167,6 +179,115 @@ class ConfigTests(unittest.TestCase):
             self.assertTrue(
                 all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in [path] + backups)
             )
+
+    def run_mcp_cli(self, path: Path, spec_path: Path) -> int:
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "patch",
+                    "--mcp-server",
+                    str(spec_path),
+                    str(path),
+                    COMMAND,
+                    BROWSER_COMMAND,
+                ],
+            ),
+            patch("sys.stderr", io.StringIO()),
+        ):
+            return config_patch.main()
+
+    def test_mcp_cli_preserves_settings_and_is_idempotent(self):
+        config = fixture()
+        config["browser"] = {"defaultProfile": "fixture-profile"}
+        config["mcp"] = {
+            "servers": {
+                "websearch": {
+                    "url": "https://mcp.parallel.ai/mcp",
+                    "transport": "streamable-http",
+                    "headers": {
+                        "authorization": "Bearer ${OLD_FIXTURE_KEY}",
+                        "x-fixture": "keep-me",
+                    },
+                    "timeout": 12,
+                },
+                "fixture-tools": {
+                    "transport": "streamable-http",
+                    "url": "https://tools.example.invalid/mcp",
+                },
+            },
+        }
+        config["tools"]["web"] = {
+            "search": {"enabled": True, "provider": "parallel", "maxResults": 4},
+            "fetch": {"enabled": True, "maxChars": 2048},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "openclaw.json"
+            spec_path = path.with_name("websearch.json")
+            path.write_text(json.dumps(config))
+            path.chmod(0o600)
+            spec_path.write_text(json.dumps(WEBSEARCH_SPEC))
+            with patch.dict(os.environ, {"PARALLEL_API_KEY": "fixture-not-a-token"}):
+                self.assertEqual(self.run_mcp_cli(path, spec_path), 0)
+                after = path.read_bytes()
+                entries = set(path.parent.iterdir())
+                inode = path.stat().st_ino
+                self.assertEqual(self.run_mcp_cli(path, spec_path), 0)
+            self.assertEqual(path.read_bytes(), after)
+            self.assertEqual(path.stat().st_ino, inode)
+            self.assertEqual(set(path.parent.iterdir()), entries)
+
+        result = json.loads(after)
+        self.assertEqual(
+            result["mcp"]["servers"],
+            {
+                "websearch": {
+                    **WEBSEARCH_SPEC["server"],
+                    "headers": {
+                        **WEBSEARCH_SPEC["server"]["headers"],
+                        "x-fixture": "keep-me",
+                    },
+                    "timeout": 12,
+                },
+                "fixture-tools": config["mcp"]["servers"]["fixture-tools"],
+            },
+        )
+        # Disabling native search alone is not enough; its old provider is invalid.
+        self.assertEqual(
+            result["tools"]["web"],
+            {
+                "search": {"enabled": False, "maxResults": 4},
+                "fetch": {"enabled": False, "maxChars": 2048},
+            },
+        )
+        self.assertEqual(result["auth"], config["auth"])
+        self.assertEqual(result["tools"]["media"]["models"][0]["command"], COMMAND)
+        self.assertEqual(result["browser"]["defaultProfile"], "fixture-profile")
+        self.assertEqual(result["browser"]["executablePath"], BROWSER_COMMAND)
+
+    def test_mcp_cli_refuses_conflicting_remote_without_writes(self):
+        for url in (
+            "https://tools.example.invalid/mcp",
+            "https://mcp.parallel.ai/custom-mcp",
+        ):
+            with self.subTest(url=url), tempfile.TemporaryDirectory() as directory:
+                config = fixture()
+                config["mcp"] = {
+                    "servers": {
+                        "websearch": {"url": url, "transport": "streamable-http"}
+                    }
+                }
+                path = Path(directory) / "openclaw.json"
+                spec_path = path.with_name("websearch.json")
+                original = json.dumps(config).encode()
+                path.write_bytes(original)
+                path.chmod(0o600)
+                spec_path.write_text(json.dumps(WEBSEARCH_SPEC))
+                inode = path.stat().st_ino
+                self.assertEqual(self.run_mcp_cli(path, spec_path), 1)
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(path.stat().st_ino, inode)
+                self.assertEqual(set(path.parent.iterdir()), {path, spec_path})
 
     def test_deep_invariants_and_idempotency(self):
         original = fixture()
