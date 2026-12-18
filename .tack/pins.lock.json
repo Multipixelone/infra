@@ -245,9 +245,9 @@
     "type": "github",
     "owner": "Multipixelone",
     "repo": "commutecompass",
-    "rev": "44b9bf0d26f16410bd59aba6f079194acd19c291",
-    "narHash": "sha256-UgkEOzDuwXy791JMvBm8MSdzSi9/X9eJoonD0OWqadE=",
-    "lastModified": 1797454946,
+    "rev": "4e36a9d45b11d9b3a54ec07a1940f69f8ca50cd2",
+    "narHash": "sha256-F9jXHMC7sBO7pi59l1zuCijg26+jnZRHhYoIVlhAOuc=",
+    "lastModified": 1797582273,
     "public": true
   },
   "copyparty": {
