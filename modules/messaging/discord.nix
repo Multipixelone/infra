@@ -12,10 +12,14 @@
     imports = [
       inputs.nixcord.homeModules.nixcord
     ];
+    # Stylix still reads the legacy Equicord toggle. Use the Catppuccin theme below.
+    stylix.targets.nixcord.enable = false;
     programs.nixcord = {
       enable = true;
-      discord.vencord.enable = false;
-      discord.equicord.enable = true;
+      discord.electron = {
+        enable = true;
+        clientMod = "equicord";
+      };
       config = {
         frameless = true;
         themeLinks = [
@@ -27,12 +31,7 @@
           spotifyCrack.enable = true;
           whoReacted.enable = true;
           webScreenShareFixes.enable = true;
-          questify = {
-            enable = true;
-            # completeAchievementQuestsInBackground = true;
-            # completeGameQuestsInBackground = true;
-            # completeVideoQuestsInBackground = true;
-          };
+          questify.enable = true;
         };
       };
     };

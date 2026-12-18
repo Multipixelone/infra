@@ -570,9 +570,9 @@
     "type": "git",
     "url": "https://github.com/FlameFlag/nixcord.git",
     "ref": "HEAD",
-    "rev": "6066ebf198ee837ca5f4641dd650508ec39fce76",
-    "narHash": "sha256-+MFPz1bIP2s3OANj6ITrvyng9WNRqMORj8eWaOWPScI=",
-    "lastModified": 1796854437
+    "rev": "5c25b826e78f880daf2b3c26a36bebec3f89b035",
+    "narHash": "sha256-AYlZ9MZQf4XsMcwdysqikHm/nOx0fxH8MtSCDESAkuE=",
+    "lastModified": 1797576384
   },
   "nixos-anywhere": {
     "type": "github",
