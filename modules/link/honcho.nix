@@ -235,8 +235,9 @@ in
           image
           environment
           volumes
-          extraOptions
           ;
+        # Only the API and deriver payloads, not the migration container.
+        extraOptions = extraOptions ++ [ "--cgroup-parent=ai.slice" ];
         user = "${id}:${id}";
         workdir = "/app";
         entrypoint = python;
@@ -396,7 +397,7 @@ in
             webPort
           ];
           podman.sdnotify = "healthy";
-          extraOptions = extraOptions ++ [
+          extraOptions = container.extraOptions ++ [
             "--health-cmd=${healthCommand}"
             "--health-interval=8s"
             "--health-timeout=6s"
@@ -434,6 +435,7 @@ in
           restartTriggers = [ secretFile ];
           unitConfig.StartLimitIntervalSec = 0;
           serviceConfig = {
+            Slice = "ai.slice";
             ExecStartPre = [ "${prepare}" ];
             # The OCI module sets TimeoutStartSec = 0 for generated units.
             TimeoutStartSec = lib.mkForce "8min";
@@ -444,6 +446,7 @@ in
           bindsTo = [ "podman-honcho-api.service" ];
           partOf = [ "podman-honcho-api.service" ];
           serviceConfig = {
+            Slice = "ai.slice";
             TimeoutStartSec = lib.mkForce "30s";
             RestartSec = "15s";
           };

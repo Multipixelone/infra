@@ -139,6 +139,7 @@ in
         ];
         podman.sdnotify = "healthy";
         extraOptions = [
+          "--cgroup-parent=ai.slice"
           "--network=host"
           "--userns=host"
           "--cap-drop=ALL"
@@ -182,6 +183,7 @@ in
             StartLimitBurst = 3;
           };
           serviceConfig = {
+            Slice = "ai.slice";
             # The OCI module sets TimeoutStartSec = 0 for generated units.
             TimeoutStartSec = lib.mkForce "5min";
             RestartSec = "30s";
