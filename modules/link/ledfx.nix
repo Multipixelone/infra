@@ -25,13 +25,55 @@
             hint { show on description "LedFx monitor" }
         }
       '';
+      lightingSlice = {
+        CPUWeight = 10;
+        IOWeight = 10;
+      };
+      lightingService = {
+        Slice = "lighting.slice";
+        Nice = 10;
+        OOMScoreAdjust = 900;
+      };
     in
     {
+      systemd = lib.mkIf config.services.hardware.openrgb.enable {
+        slices.lighting = {
+          description = "System lighting services";
+          sliceConfig = lightingSlice // {
+            MemoryMax = "512M";
+            MemorySwapMax = "64M";
+          };
+        };
+        services.openrgb.serviceConfig = lightingService;
+      };
+
       home-manager.users.tunnel = {
+        systemd.user.slices.lighting = {
+          Unit.Description = "User lighting services";
+          Slice = lightingSlice // {
+            MemoryMax = "2560M";
+            MemorySwapMax = "256M";
+          };
+        };
         systemd.user.services.ledfx = {
-          Unit.Description = "ledfx light control";
+          Unit = {
+            Description = "ledfx light control";
+            # Restart with PipeWire so LedFx doesn't keep a stale ALSA capture stream.
+            After = [ "pipewire.service" ];
+            PartOf = [ "pipewire.service" ];
+            Wants = [ "pipewire.service" ];
+            StartLimitIntervalSec = "10min";
+            StartLimitBurst = 5;
+          };
           Install.WantedBy = [ "graphical-session.target" ];
-          Service = {
+          Service = lightingService // {
+            MemoryHigh = "1G";
+            MemoryMax = "2G";
+            MemorySwapMax = "128M";
+            Restart = "on-failure";
+            RestartSec = "10s";
+            RestartSteps = 4;
+            RestartMaxDelaySec = "1min";
             ExecStart = lib.getExe pkgs.ledfx;
             Environment = [
               "ALSA_CONFIG_PATH=${alsaConfig}"
@@ -47,7 +89,7 @@
             PartOf = [ "ledfx.service" ];
           };
           Install.WantedBy = [ "ledfx.service" ];
-          Service = {
+          Service = lightingService // {
             Environment = [ "PYTHONPATH=${bedroom}" ];
             ExecStart = "${controllerPython}/bin/python3 -B -sP ${./bedroom_controller.py}";
             Restart = "on-failure";
