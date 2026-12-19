@@ -38,13 +38,14 @@ let
     let
       hasOpencodeJwt = builtins.pathExists opencodeJwtFile;
       tokenPath = hm.config.age.secrets.honcho-opencode-jwt.path;
+      tunnelPackage = if openclawGateway then hm.config.opencodeSystemd.package else pkgs.opencode;
       opencodeWithHoncho =
-        peer:
+        basePackage: peer:
         pkgs.symlinkJoin {
           pname = "opencode";
-          inherit (pkgs.opencode) version meta;
-          passthru = pkgs.opencode.passthru or { };
-          paths = [ pkgs.opencode ];
+          inherit (basePackage) version meta;
+          passthru = basePackage.passthru or { };
+          paths = [ basePackage ];
           nativeBuildInputs = [ pkgs.makeWrapper ];
           postBuild = ''
             wrapProgram $out/bin/opencode \
@@ -72,7 +73,7 @@ let
       {
         age.secrets.honcho-opencode-jwt.file = opencodeJwtFile;
         programs.opencode = {
-          package = lib.mkForce (opencodeWithHoncho "tunnel");
+          package = lib.mkForce (opencodeWithHoncho tunnelPackage "tunnel");
           settings.plugins = [
             "@honcho-ai/opencode-honcho@0.3.0"
             "${./honcho-repo-handoff}"
@@ -82,7 +83,7 @@ let
       // lib.optionalAttrs openclawGateway {
         # The gateway starts its own OpenCode server without changing the CLI peer.
         systemd.user.services.openclaw-gateway.Service.Environment = [
-          "OPENCLAW_OPENCODE_COMMAND=${opencodeWithHoncho "agent-main"}/bin/opencode"
+          "OPENCLAW_OPENCODE_COMMAND=${opencodeWithHoncho pkgs.opencode "agent-main"}/bin/opencode"
         ];
       }
     );
