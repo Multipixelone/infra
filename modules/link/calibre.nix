@@ -21,18 +21,43 @@ in
     { pkgs, lib, ... }:
     let
       pluginPkgs = inputs.calibre-plugins.packages.${pkgs.stdenv.hostPlatform.system};
+      # The upstream flake patches the ACSM plugin to hardcode the
+      # ACSM_LIBCRYPTO/ACSM_LIBSSL defaults to the NixOS OpenSSL paths. That
+      # makes the plugin call oscrypto.use_openssl() during initialization,
+      # which oscrypto rejects once any part of oscrypto has already been
+      # imported, so re-installing the plugin over an existing installation
+      # aborts with "Another part of oscrypto has already been imported, unable
+      # to force use of OpenSSL". The oscrypto fork the flake bundles already
+      # hardcodes the OpenSSL library path in its cffi/ctypes loaders, so the
+      # extra patch is redundant; drop it so use_openssl() is never called.
+      acsmPlugin = pluginPkgs.acsm-calibre-plugin.overrideAttrs (_: {
+        postPatch = "";
+      });
     in
     {
       home.packages = [ pkgs.calibre ];
       xdg.mimeApps.defaultApplications."application/epub+zip" = [ "calibre-ebook-viewer.desktop" ];
       home.activation.installCalibrePlugins = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        plugin_hash="${pluginPkgs.acsm-calibre-plugin}${pluginPkgs.dedrm-plugin}"
+        plugin_hash="${acsmPlugin}${pluginPkgs.dedrm-plugin}"
         marker="$HOME/.config/calibre/.plugins-installed-hash"
         if [ ! -f "$marker" ] || [ "$(cat "$marker")" != "$plugin_hash" ]; then
-          for plugin in ${pluginPkgs.acsm-calibre-plugin} ${pluginPkgs.dedrm-plugin}; do
-            $DRY_RUN_CMD ${lib.getExe' pkgs.calibre "calibre-customize"} -a "$plugin"
+          ok=1
+          for plugin in ${acsmPlugin} ${pluginPkgs.dedrm-plugin}; do
+            # Plugin install is optional provisioning; a failure must not abort
+            # the rest of Home Manager activation, and must not be recorded as
+            # a successful install.
+            if ! $DRY_RUN_CMD ${lib.getExe' pkgs.calibre "calibre-customize"} -a "$plugin"; then
+              ok=0
+              warnEcho "Calibre plugin install failed (will retry next activation): $plugin"
+            fi
           done
-          echo -n "$plugin_hash" > "$marker"
+          # Record success only when every plugin installed, so a partial or
+          # failed run is retried rather than silently marked done. Skip the
+          # marker on a dry run, where $DRY_RUN_CMD echoes commands instead of
+          # running them.
+          if [ "$ok" = 1 ] && [ -z "$DRY_RUN_CMD" ]; then
+            echo -n "$plugin_hash" > "$marker"
+          fi
         fi
       '';
     };
