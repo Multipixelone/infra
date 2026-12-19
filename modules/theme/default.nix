@@ -7,6 +7,7 @@
     base = {
       gtk.gtk4.theme = null;
       stylix.targets = {
+        river.enable = false;
         rofi.enable = false;
         waybar.enable = false;
         hyprpaper.enable = false;
