@@ -149,6 +149,10 @@ in
           # unit, and a failed first-run download is retried by Restart.
           Unit.Description = "OmniRoute AI router";
           Service = {
+            Slice = "ai.slice";
+            MemoryHigh = "4G";
+            MemoryMax = "6G";
+            OOMScoreAdjust = 300;
             ExecStartPre = "${bootstrap}";
             # systemd owns restarts, so skip OmniRoute's own crash supervisor.
             ExecStart = "${bin} serve --no-open --no-tray --no-recovery --port ${toString port}";

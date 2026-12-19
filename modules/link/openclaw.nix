@@ -243,6 +243,14 @@ in
           ntn
         ];
 
+        systemd.user.slices.ai = {
+          Unit.Description = "Interactive user AI services";
+          Slice = {
+            CPUWeight = 100;
+            IOWeight = 100;
+          };
+        };
+
         systemd.user.services.openclaw-gateway = {
           Unit = {
             Description = "OpenClaw gateway";
@@ -256,6 +264,10 @@ in
             Wants = [ "network-online.target" ];
           };
           Service = {
+            Slice = "ai.slice";
+            MemoryHigh = "12G";
+            MemoryMax = "16G";
+            OOMScoreAdjust = 500;
             # NOTE: paths are spelled absolutely (not via %h) because
             # `openclaw doctor` reads the raw unit file rather than the
             # runtime-expanded environment, and treats `%h` literally —
