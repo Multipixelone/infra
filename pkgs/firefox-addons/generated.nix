@@ -41,10 +41,10 @@
     };
     "tree-style-tab" = buildMozillaXpiAddon {
       pname = "tree-style-tab";
-      version = "4.4.9";
+      version = "4.5.1";
       addonId = "treestyletab@piro.sakura.ne.jp";
-      url = "https://addons.mozilla.org/firefox/downloads/file/5072919/tree_style_tab-4.4.9.xpi";
-      sha256 = "6fa89f9228ecd5d61bebb38f38ba6851e24ee521d446525fba0b24a492e96984";
+      url = "https://addons.mozilla.org/firefox/downloads/file/5379329/tree_style_tab-4.5.1.xpi";
+      sha256 = "b3572b97de69e00effa0e6ad4b7a16d5167e323453db193dd1ab1567378a911b";
       meta = with lib;
       {
         homepage = "https://github.com/piroor/treestyletab";
