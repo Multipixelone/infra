@@ -58,19 +58,6 @@
         buildInputs = old.buildInputs ++ [ final.xz ];
       });
     })
-    # codex-acp pulls in source-built codex even though the CLI uses codex-nix.
-    # Remove once nixpkgs includes this upstream build-input fix:
-    # https://github.com/NixOS/nixpkgs/commit/16b463698a5b9f20881b6c5f1150ce37e2456db9
-    (final: prev: {
-      codex = prev.codex.overrideAttrs (old: {
-        buildInputs = old.buildInputs ++ [
-          final.aws-lc
-          final.oniguruma
-          final.sqlite
-          final.zstd
-        ];
-      });
-    })
     # govee2mqtt links rusqlite against system SQLite (cargo-setup-hook sets
     # LIBSQLITE3_SYS_USE_PKG_CONFIG). Remove once nixpkgs adds sqlite to buildInputs.
     (final: prev: {
