@@ -69,8 +69,9 @@ BEGIN
         IF (relation.nspname, relation.relname) = ('public', 'tenants') THEN
             SELECT EXISTS (
                 SELECT FROM public.tenants AS tenant
-                WHERE (to_jsonb(tenant) - 'created_at' - 'derivation_paused' - 'tier')
+                WHERE (to_jsonb(tenant) - 'created_at' - 'derivation_paused' - 'tier' - 'purge_requested_at')
                     IS DISTINCT FROM '{"tenant_id":"default","vector_correlation_id":null}'::jsonb
+                   OR COALESCE(to_jsonb(tenant)->'purge_requested_at', 'null'::jsonb) != 'null'::jsonb
                    OR COALESCE(to_jsonb(tenant)->'derivation_paused', 'false'::jsonb) != 'false'::jsonb
                    OR COALESCE(to_jsonb(tenant)->'tier', '"dedicated"'::jsonb) != '"dedicated"'::jsonb
             ) INTO populated;

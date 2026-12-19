@@ -7,7 +7,7 @@ let
   webPort = toString port;
   uid = 30775;
   id = toString uid;
-  image = "ghcr.io/plastic-labs/honcho:v3.8.0@sha256:4ceff9c31676929e13bd88b880b5244c7d396e52b08a39147bc427126340d609";
+  image = "ghcr.io/plastic-labs/honcho:v3.9.0@sha256:9a2720cb9d9ff5c9eea101d1ba7a6176bb249bd23c05d433b6decec185b1e9d1";
   # Client credentials: home-manager agenix (tunnel identity), never the host.
   # OpenCode gets the workspace-scoped JWT; the CLI the shared dashboard admin
   # JWT, which stays absent (CLI fails closed) until the secrets pin carries it.
@@ -180,8 +180,7 @@ in
         ORGANIZER_CONCURRENCY = "1";
         # Automatic omni dreams (deduction + induction) on the deriver scheduler:
         # a pair qualifies at 25 new explicit conclusions, fires after 15 idle
-        # minutes, at most once per 2 h. v3.8.0 has no dream-specific
-        # concurrency knob; queued dreams share the DERIVER_WORKERS above.
+        # minutes, at most once per 2 h. Queued dreams share DERIVER_WORKERS.
         DREAM_ENABLED = "true";
         DREAM_ENABLED_TYPES = builtins.toJSON [ "omni" ];
         DREAM_DOCUMENT_THRESHOLD = "25";
