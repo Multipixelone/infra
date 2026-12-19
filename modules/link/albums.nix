@@ -291,7 +291,8 @@ in
           PrivateNetwork = true;
           RestrictAddressFamilies = [ "AF_UNIX" ];
           Nice = 10;
-          Slice = "system.slice";
+          Slice = "batch-indexing.slice";
+          OOMScoreAdjust = 600;
           CPUWeight = 50;
           CPUQuota = "200%";
           IOWeight = 50;

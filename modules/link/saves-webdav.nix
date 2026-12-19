@@ -697,6 +697,8 @@ in
           description = "Export save-authority authentication-failure counts without request detail";
           serviceConfig = {
             Type = "oneshot";
+            Slice = "batch-metrics.slice";
+            OOMScoreAdjust = 700;
             ExecStart = lib.getExe authMetrics;
             NoNewPrivileges = true;
             PrivateTmp = true;

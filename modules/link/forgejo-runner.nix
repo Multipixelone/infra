@@ -162,6 +162,24 @@ in
         IOWeight = 20;
       };
 
+      # Relative shares among batch siblings; not CPU or I/O caps.
+      systemd.slices.batch-sync.sliceConfig = {
+        CPUWeight = 30;
+        IOWeight = 20;
+      };
+      systemd.slices.batch-backup.sliceConfig = {
+        CPUWeight = 20;
+        IOWeight = 10;
+      };
+      systemd.slices.batch-indexing.sliceConfig = {
+        CPUWeight = 10;
+        IOWeight = 10;
+      };
+      systemd.slices.batch-metrics.sliceConfig = {
+        CPUWeight = 10;
+        IOWeight = 10;
+      };
+
       systemd.slices.batch-ci.sliceConfig = {
         # user.slice sits at the default weight of 100, and that is where the
         # game runs. A whole-flake `nix eval` runs in the client process, i.e.

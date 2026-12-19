@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ inputs, lib, ... }:
 {
   configurations.nixos.link.module =
     { config, ... }:
@@ -17,6 +17,13 @@
       systemd.tmpfiles.rules = [
         "d /volume1/Media/ImportMusic/slskd 0775 tunnel users -"
       ];
+
+      systemd.services.slskd = lib.mkIf config.services.slskd.enable {
+        serviceConfig = {
+          Slice = "batch-sync.slice";
+          OOMScoreAdjust = 400;
+        };
+      };
 
       services.slskd = {
         enable = true;

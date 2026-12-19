@@ -408,7 +408,15 @@ in
       # denied` for weeks while looking correctly configured. Naming the group
       # on the unit makes the grant part of the unit's identity, so a change to
       # it restarts the daemon instead of waiting for the next reboot.
-      systemd.services.syncthing.serviceConfig.SupplementaryGroups = [ "romm" ];
+      systemd.services.syncthing =
+        lib.mkIf (config.services.syncthing.enable && config.services.syncthing.systemService)
+          {
+            serviceConfig = {
+              SupplementaryGroups = [ "romm" ];
+              Slice = "batch-sync.slice";
+              OOMScoreAdjust = 400;
+            };
+          };
 
       services.syncthing = {
         enable = true;

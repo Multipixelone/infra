@@ -7607,6 +7607,8 @@ in
         description = "Export health/resource telemetry for the OpenClaw gateway without payloads";
         serviceConfig = {
           Type = "oneshot";
+          Slice = "batch-metrics.slice";
+          OOMScoreAdjust = 700;
           ExecStart = lib.getExe openclawMetrics;
           NoNewPrivileges = true;
           PrivateTmp = true;

@@ -278,6 +278,8 @@ in
         description = "Export whether GameMode excuses planned Nicotine+ downtime";
         serviceConfig = {
           Type = "oneshot";
+          Slice = "batch-metrics.slice";
+          OOMScoreAdjust = 700;
           ExecStart = lib.getExe (
             pkgs.writeShellApplication {
               name = "gamemode-excusal-metrics";

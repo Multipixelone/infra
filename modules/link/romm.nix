@@ -249,6 +249,14 @@ in
       ...
     }:
     let
+      rommCfg = config.services.romm;
+      # The separate streaming worker serves interactive requests.
+      indexingUnits = [
+        "romm-worker"
+        "romm-scan-worker"
+      ]
+      ++ lib.optional rommCfg.watcher.enable "romm-watcher";
+
       # Postgres holds every save's metadata -- which ROM, which user, which
       # slot, the content hash sync decisions are made from. The bytes under
       # assets/ are meaningless without it, so the dump has to be inside the
@@ -403,17 +411,23 @@ in
       # start against an unmounted /media/Data and quietly write a fresh empty
       # library into the mountpoint on the root disk.
       systemd.services = lib.mkMerge [
-        (lib.genAttrs
-          [
-            "romm"
-            "romm-worker"
-            "romm-scheduler"
-            "romm-watcher"
-          ]
-          (_: {
-            unitConfig.RequiresMountsFor = [ dataDir ];
-          })
-        )
+        (lib.mkIf rommCfg.enable (
+          lib.genAttrs
+            (
+              [
+                "romm"
+                "romm-scheduler"
+              ]
+              ++ indexingUnits
+            )
+            (name: {
+              unitConfig.RequiresMountsFor = [ dataDir ];
+              serviceConfig = lib.mkIf (lib.elem name indexingUnits) {
+                Slice = "batch-indexing.slice";
+                OOMScoreAdjust = 600;
+              };
+            })
+        ))
         {
           # One dump immediately before the srv snapshot rather than a timer of
           # its own: it cannot drift from the assets it describes, and it rides

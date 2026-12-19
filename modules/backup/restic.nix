@@ -101,6 +101,10 @@
             wants = [ "rclone-seed.service" ];
             after = [ "rclone-seed.service" ];
             onFailure = [ "notify-telegram@%n.service" ];
+            serviceConfig = lib.mkIf (config.networking.hostName == "link") {
+              Slice = "batch-backup.slice";
+              OOMScoreAdjust = 300;
+            };
           }))
           {
             restic-check-repo = {

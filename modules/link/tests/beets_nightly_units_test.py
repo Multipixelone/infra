@@ -45,7 +45,8 @@ class NightlyUnitsTest(unittest.TestCase):
         for name, case in CASES.items():
             with self.subTest(case=name):
                 service = unit(case, "beets-album-graph-export.service")["Service"]
-                self.assertEqual(service["Slice"], "system.slice")
+                self.assertEqual(service["Slice"], "batch-indexing.slice")
+                self.assertEqual(service["OOMScoreAdjust"], "600")
                 self.assertEqual(service["Nice"], "10")
                 self.assertEqual(service["CPUWeight"], "50")
                 self.assertEqual(service["CPUQuota"], "200%")

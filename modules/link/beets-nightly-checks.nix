@@ -16,6 +16,7 @@
             "batch-ci.slice"
             "batch-nix.slice"
             "batch-beets.slice"
+            "batch-indexing.slice"
             "beets-nightly.target"
             "beets-nightly-now.target"
             "beets-album-graph-export.service"

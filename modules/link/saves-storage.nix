@@ -1536,7 +1536,11 @@ in
           # OneDrive" rather than "the last time the unit stopped". Reading
           # InactiveEnterTimestamp instead would let a failing run overwrite the
           # last known-good time and hide how long the gap has really been.
-          serviceConfig.ExecStartPost = "${lib.getExe' pkgs.coreutils "touch"} ${offsiteMarker}";
+          serviceConfig = {
+            Slice = "batch-backup.slice";
+            OOMScoreAdjust = 300;
+            ExecStartPost = "${lib.getExe' pkgs.coreutils "touch"} ${offsiteMarker}";
+          };
         };
 
         # Retention for this tag only. The repo-wide restic-prune groups by
@@ -1564,6 +1568,8 @@ in
           onFailure = [ "notify-telegram@%n.service" ];
           serviceConfig = {
             Type = "oneshot";
+            Slice = "batch-backup.slice";
+            OOMScoreAdjust = 300;
             Environment = "RCLONE_CONFIG=${rcloneCfg.configFile}";
             CacheDirectory = "restic-forget-${instance}";
             CacheDirectoryMode = "0700";
@@ -1579,6 +1585,8 @@ in
           description = "Export RetroArch save snapshot and backup age metrics";
           serviceConfig = {
             Type = "oneshot";
+            Slice = "batch-metrics.slice";
+            OOMScoreAdjust = 700;
             ExecStart = lib.getExe tools.metrics;
             NoNewPrivileges = true;
             PrivateTmp = true;

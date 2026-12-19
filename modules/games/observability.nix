@@ -179,6 +179,8 @@ in
           after = [ "prometheus-node-exporter.service" ];
           serviceConfig = {
             Type = "oneshot";
+            Slice = "batch-metrics.slice";
+            OOMScoreAdjust = 700;
             ExecStart = lib.getExe exporter;
             StateDirectory = "games-metrics";
             StateDirectoryMode = "0700";
