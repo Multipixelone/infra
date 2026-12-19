@@ -1,17 +1,9 @@
 _: {
   configurations.nixos.link.module =
-    { config, lib, ... }:
+    { config, ... }:
     {
       boot = {
-        # Keep the external driver's Gigabyte MMIO/PWM support without
-        # installing a second it87.ko from the stock Zen kernel.
-        kernelPatches = [
-          {
-            name = "disable-in-tree-it87";
-            patch = null;
-            structuredExtraConfig.SENSORS_IT87 = lib.kernel.no;
-          }
-        ];
+        # depmod prefers the external IT8688 driver in updates/ over stock Zen's it87.
         extraModulePackages = [ config.boot.kernelPackages.it87 ];
         kernelModules = [ "it87" ];
         # Keep detection authoritative: no force_id or polarity correction.

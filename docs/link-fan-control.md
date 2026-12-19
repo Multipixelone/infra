@@ -11,21 +11,20 @@ Check its wiring before assuming that a fan is connected or calibrating it.
 Read-only inspection on link confirmed X570 AORUS ELITE WIFI, BIOS F40,
 kernel 7.2.7-zen1, `acpi_enforce_resources=lax`, CPU Tctl about 58 °C,
 `gigabyte_wmi` temperatures, and `nzxtsmart2` fan readings of 732/0/931 RPM.
-There was no motherboard fan hwmon device. The running in-tree it87 module
-contains IT8792 support but no IT8688 device entry.
-
-The [upstream board table](https://github.com/frankcrawford/it87/blob/a9eb2495220cba861ef3df63fa15265e878293b6/it87.c)
-identifies this board as IT8688E (`0x8688`). **This is inferred, not a live chip
-identification.** A secondary IT8792E/IT8795E (driver device ID `0x8733`) is not
-confirmed. Chip model numbers are not always their raw device IDs. The inspection
-environment had no `/dev/port`; existing hwmon entries and boot logs did not
-identify the Super I/O chips.
+There was no motherboard fan hwmon device with the in-tree driver. On Zen
+7.3.7, the external driver reported `it8688` with five fan inputs and five PWM
+channels. This confirms the chip identification, not the physical header mapping
+or the presence of a secondary controller.
 
 Link uses nixpkgs' out-of-tree driver, currently from
 [commit c567739](https://github.com/frankcrawford/it87/commit/c567739c639533177abd66894a6a8d561337285f),
 with Gigabyte manual-control fixes, built against Link's configured Zen kernel.
-The stock Zen 7.3.7 module still lacks the `mmio` parameter. Link sets
-`CONFIG_SENSORS_IT87=n` so the two drivers do not install the same module path.
+Stock Zen 7.3.9 lacks IT8688 support and the `mmio` parameter. With nixpkgs
+`23bf3288d87f`, the external driver installs under `updates/`, which `depmod`
+prioritizes over `kernel/drivers/hwmon/`. This avoids rebuilding Zen to disable
+its own driver. When changing pins, check that `modinfo -b "$tree" -k "$release" -n it87`
+selects `updates/` in the candidate kernel module tree before switching.
+
 The exact module configuration is `options it87 mmio=1`: keep upstream's
 DMI/SIV-gated MMIO workarounds enabled. No `force_id`, `fix_pwm_polarity`,
 `update_vbat`, or additional resource-conflict override is set. The existing
