@@ -47,6 +47,7 @@ in
           rerank: hf:ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF/qwen3-reranker-0.6b-q8_0.gguf
       '';
       install = lib.getExe' pkgs.coreutils "install";
+      upstreamQmd = inputs.qmd.packages.${pkgs.stdenv.hostPlatform.system}.default;
       qmd = lib.getExe config.programs.qmd.package;
       port = "8181";
       qmdUnit.ConditionPathIsDirectory = vault;
@@ -60,6 +61,19 @@ in
       };
     in
     {
+      programs.qmd.package =
+        pkgs.runCommand "qmd-vulkan-${upstreamQmd.version}"
+          {
+            inherit (upstreamQmd) meta version;
+          }
+          ''
+            mkdir -p "$out/bin"
+            # The upstream wrapper resets LD_LIBRARY_PATH; add the loader inside its assignment.
+            substitute ${lib.getExe upstreamQmd} "$out/bin/qmd" \
+              --replace-fail 'export LD_LIBRARY_PATH=' 'export LD_LIBRARY_PATH=${pkgs.vulkan-loader}/lib:'
+            chmod +x "$out/bin/qmd"
+          '';
+
       # QMD locks beside the resolved config target; a symlink into the store
       # cannot be used here. Install the managed config as a writable file.
       home.activation.installQmdConfig =
