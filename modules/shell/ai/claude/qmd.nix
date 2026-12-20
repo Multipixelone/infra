@@ -29,7 +29,7 @@ in
       ...
     }:
     let
-      vault = "${config.home.homeDirectory}/Documents/Finn";
+      vault = "${config.home.homeDirectory}/Documents/commonplace";
       configDir = "${config.xdg.configHome}/qmd";
       cacheDir = "${config.xdg.cacheHome}/qmd";
       configFile = "${configDir}/index.yml";
