@@ -380,37 +380,59 @@ class Snapshot:
                 return f"{hours}h{minutes:02} · prep {prep.hour:02}:{prep.minute:02}"
         return ""
 
-    def planned_state(self, now):
+    def timeline_state(self, now):
         instant = _read_time(now)
-        if (
-            self._fresh(instant)
-            and self._plan_expiry is not None
-            and instant < self._plan_expiry
+        if not self._fresh(instant) or (
+            self._timeline_expiry is not None and instant >= self._timeline_expiry
         ):
-            return self.data["alarm"]["planned"]["state"]
-        return "unknown"
+            return "stale"
+        return self.data["timeline"]["availability"]
+
+    def alarm_evidence_state(self, branch, now):
+        """Return a branch state for display, distinguishing stale from unknown."""
+        instant = _read_time(now)
+        expiry = {
+            "planned": self._plan_expiry,
+            "phone": self._phone_expiry,
+            "playback": self._playback_expiry,
+        }[branch]
+        if not self._fresh(instant):
+            return "stale"
+        if expiry is None:
+            return "unknown"
+        if instant >= expiry or (
+            branch == "phone"
+            and (self._plan_expiry is None or instant >= self._plan_expiry)
+        ):
+            return "stale"
+        return self.data["alarm"][branch]["state"]
+
+    def _effective_alarm_state(self, branch, now):
+        state = self.alarm_evidence_state(branch, now)
+        return "unknown" if state == "stale" else state
+
+    def planned_state(self, now):
+        return self._effective_alarm_state("planned", now)
 
     def phone_state(self, now):
-        instant = _read_time(now)
-        if (
-            self._fresh(instant)
-            and self._phone_expiry is not None
-            and instant < self._phone_expiry
-            and self._plan_expiry is not None
-            and instant < self._plan_expiry
-        ):
-            return self.data["alarm"]["phone"]["state"]
-        return "unknown"
+        return self._effective_alarm_state("phone", now)
 
     def playback_state(self, now):
-        instant = _read_time(now)
-        if (
-            self._fresh(instant)
-            and self._playback_expiry is not None
-            and instant < self._playback_expiry
-        ):
-            return self.data["alarm"]["playback"]["state"]
-        return "unknown"
+        return self._effective_alarm_state("playback", now)
+
+    def local_time(self, value):
+        """Format a validated wire timestamp with the local date and offset."""
+        instant = _instant(value)
+        try:
+            local = _display_time(instant, self._zone).isoformat(
+                sep=" ", timespec="seconds"
+            )
+        except OverflowError:
+            # A legal UTC alarm target can be out of local datetime range.
+            return value
+        if instant[1]:
+            return f"{local[:19]}.{instant[1]}{local[19:]}"
+        return local
 
 
 def _validate_wire_snapshot(raw):

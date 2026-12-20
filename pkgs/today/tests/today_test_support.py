@@ -8,7 +8,7 @@ from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from select import select
 from tempfile import TemporaryDirectory
@@ -62,21 +62,27 @@ class IsolatedCacheCase(unittest.TestCase):
             clock=self.clock,
         )
 
-    def invoke(self, *argv):
+    def invoke(self, *argv, binary_stdout=False):
         # Inject only the read clock; exercise real commands and XDG path resolution.
-        stdout, stderr = StringIO(), StringIO()
+        output = BytesIO() if binary_stdout else StringIO()
+        stdout = TextIOWrapper(output, encoding="ascii") if binary_stdout else output
+        stderr = StringIO()
         with (
+            stdout,
             patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.cache_home)}),
             patch.multiple(
                 cli,
                 compact=partial(today.compact, clock=self.clock),
+                detail=partial(today.detail, clock=self.clock),
+                json_snapshot=partial(today.json_snapshot, clock=self.clock),
                 refresh=partial(today.refresh, clock=self.clock),
             ),
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
             status = cli.main(argv)
-        return status, stdout.getvalue(), stderr.getvalue()
+            stdout.flush()
+            return status, output.getvalue(), stderr.getvalue()
 
     def seed_cache(self, body):
         self.cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)

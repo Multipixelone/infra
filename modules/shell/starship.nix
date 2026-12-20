@@ -1,6 +1,14 @@
 {
   flake.modules.homeManager.base =
-    { lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      today = config.programs.today;
+    in
     {
       programs.starship = {
         enable = true;
@@ -132,11 +140,30 @@
             "$azure"
             "$crystal"
             "$custom"
+            # Starship excludes explicit custom modules from the $custom group.
+            (lib.optionalString today.starship.enable "\${custom.today}")
             "$status"
             "$os"
             "$battery"
             "$time"
           ];
+          custom = lib.mkIf today.starship.enable {
+            today = {
+              when = true;
+              shell = [
+                (lib.getExe pkgs.fish)
+                "--no-config"
+                "-c"
+              ];
+              use_stdin = false;
+              command = ''
+                exec ${lib.getExe' pkgs.coreutils "timeout"} --signal=KILL 0.12s \
+                  ${lib.getExe' pkgs.coreutils "env"} XDG_CACHE_HOME=${lib.escapeShellArg config.xdg.cacheHome} \
+                  ${lib.getExe today.package} --compact </dev/null 2>/dev/null
+              '';
+              format = "($output )";
+            };
+          };
         };
       };
     };

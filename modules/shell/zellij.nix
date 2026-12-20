@@ -36,6 +36,15 @@
     }:
     let
       zjstatus = inputs.zjstatus.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      today = hmArgs.config.programs.today.package;
+      mkZellijToday = inputs.commutecompass.lib.mkZellijToday or null;
+      hasTodayConstructor = builtins.isFunction mkZellijToday;
+      todayEnabled = hmArgs.config.programs.today.zellij.enable && hasTodayConstructor;
+      zellijToday = mkZellijToday {
+        inherit pkgs today zjstatus;
+        cacheHome = hmArgs.config.xdg.cacheHome;
+      };
+      zjstatusPlugin = if todayEnabled then zellijToday.plugin else zjstatus;
       monocle = inputs.monocle.packages.${pkgs.stdenv.hostPlatform.system}.default;
       zsm = inputs.zsm.packages.${pkgs.stdenv.hostPlatform.system}.default;
       zjstatus-hints = inputs.zjstatus-hints.packages.${pkgs.stdenv.hostPlatform.system}.default;
@@ -45,7 +54,7 @@
         plugin location="zjstatus" {
             format_left   "{mode}{tabs} #[fg=#6C7086,italic]@{session} {notifications}"
             format_center ""
-            format_right  "{attention}{pipe_zjstatus_hints}#[fg=#${colors.base05},bold]"
+            format_right  "{attention}{pipe_zjstatus_hints}${hmArgs.lib.optionalString todayEnabled "{today}"}#[fg=#${colors.base05},bold]"
             format_space  ""
             format_hide_on_overlength "true"
             format_precedence "lrc"
@@ -57,7 +66,10 @@
             notification_show_interval           "7"
 
             pipe_zjstatus_hints_format "#[bg=#cba6f7,fg=#1e1e2e,bold] {output} "
-
+            ${hmArgs.lib.optionalString todayEnabled ''
+              today_command "${zellijToday.adapter}/bin/zellij-today"
+              today_format " {output} "
+            ''}
             border_enabled  "false"
             border_char     "─"
             border_format   "#[fg=#6C7086]{char}"
@@ -108,6 +120,16 @@
       '';
     in
     {
+      assertions = [
+        {
+          assertion = !hmArgs.config.programs.today.zellij.enable || hasTodayConstructor;
+          message = ''
+            programs.today.zellij.enable requires inputs.commutecompass.lib.mkZellijToday.
+            Leave the widget disabled with the old pin, or use a validated producer via a local Tack override.
+          '';
+        }
+      ];
+
       programs.zellij = {
         inherit (hmArgs.config.home.shell) enableFishIntegration;
         enable = true;
@@ -222,7 +244,7 @@
           scroll_buffer_size 2000
           show_startup_tips false
           plugins {
-              zjstatus location="file://${zjstatus}/bin/zjstatus.wasm"
+              zjstatus location="file://${zjstatusPlugin}/bin/zjstatus.wasm"
               zjstatus-hints location="file://${zjstatus-hints}/bin/zjstatus-hints.wasm" {
                 max_length 0
                 overflow_str "..."

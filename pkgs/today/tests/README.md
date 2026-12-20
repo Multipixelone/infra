@@ -11,9 +11,10 @@ PYTHONPATH=pkgs/today python3 -B -m unittest discover -s pkgs/today/tests -v
 `contracts/commutecompass/v1/fixtures/` from Commonplace
 `6594aba615f0a2ec491e3647568fdf10e9ac4016`. Use its clocks and original response
 bytes; keep supplemental data synthetic and separate. The manifest covers
-validation, freshness, effective alarm states, and compact output. The
-independent socket and cache tests cover HTTP and publication failures, unsafe
-files, writer contention, and readers spanning a publish.
+validation, freshness, effective alarm states, and compact output. The CLI
+suite checks local detail and wire bytes, including branch expiry and redacted
+cache errors. The independent socket and cache tests cover HTTP and publication
+failures, unsafe files, writer contention, and readers spanning a publish.
 
 The opt-in Pass 1 test uses the candidate source in `../commutecop`, Linux
 with procfs, and the producer's test dependency `jsonschema[format]`. Run it

@@ -12,6 +12,8 @@ __all__ = [
     "TodayError",
     "TransportError",
     "compact",
+    "detail",
+    "json_snapshot",
     "read_snapshot",
     "refresh",
 ]
@@ -39,6 +41,28 @@ def compact(*, cache_home=None, clock=_utc_now):
         return read_snapshot(cache_home=cache_home, clock=clock).compact(clock())
     except TodayError:
         return ""
+
+
+def _read_current(cache_home, clock):
+    snapshot = read_snapshot(cache_home=cache_home, clock=clock)
+    now = clock()
+    if not snapshot.fresh(now):
+        raise TodayError("cached snapshot is stale")
+    return snapshot, now
+
+
+def detail(*, cache_home=None, clock=_utc_now):
+    """Return human-readable detail from a fresh local snapshot, without fetching."""
+    from .presentation import render_detail
+
+    snapshot, now = _read_current(cache_home, clock)
+    return render_detail(snapshot, now)
+
+
+def json_snapshot(*, cache_home=None, clock=_utc_now):
+    """Return the original fresh wire bytes; individual branches may be stale."""
+    snapshot, _ = _read_current(cache_home, clock)
+    return snapshot.raw
 
 
 def refresh(*, socket_path=None, cache_home=None, clock=_utc_now):
