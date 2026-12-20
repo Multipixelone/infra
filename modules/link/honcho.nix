@@ -1,5 +1,16 @@
-{ inputs, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 let
+  inherit (config.flake.aiConfig.linkEmbedding)
+    embeddingModel
+    embeddingDigest
+    dimensions
+    ollamaUrl
+    ;
   # The same pinned-input condition governs the origin and its private route.
   secretFile = "${inputs.secrets}/honcho/pilot.env.age";
   enabled = builtins.pathExists secretFile;
@@ -15,13 +26,7 @@ let
   clientWorkspace = "personal";
   opencodeJwtFile = "${inputs.secrets}/honcho/clients/opencode.jwt.age";
   adminJwtFile = "${inputs.secrets}/honcho/admin.jwt.age";
-  embeddingModel = "qwen3-embedding:4b";
-  # Supervised preload only; `ollama pull` follows a mutable tag. The startup
-  # and API health probes check the actual manifest digest in the local store.
-  embeddingDigest = "df5bd2e3c74cd8d069d21dc038f1b359fcdc9458fce1c99bd43c9eb1518ff907";
-  dimensions = "1536";
   llmModel = "Subagent";
-  ollamaUrl = "http://127.0.0.1:11434/v1";
   omniRouteUrl = "http://127.0.0.1:20128/v1";
   dumpDir = "/var/backup/honcho";
 
