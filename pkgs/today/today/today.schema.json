@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CommuteCompass Today snapshot v1",
+  "description": "Read-only timeline and alarm observations owned by CommuteCompass.",
+  "readOnly": true,
+  "type": "object",
+  "required": ["version", "source", "observed_at", "expires_at", "timezone", "waking_day", "timeline", "alarm"],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "source": { "const": "commutecompass" },
+    "observed_at": { "$ref": "#/$defs/timestamp" },
+    "expires_at": { "$ref": "#/$defs/timestamp" },
+    "timezone": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.+-]*(/[A-Za-z_][A-Za-z0-9_.+-]*)*$",
+      "description": "IANA time zone identifier, checked against the time zone database outside this schema."
+    },
+    "waking_day": {
+      "type": "object",
+      "description": "The local 04:00 boundary to the next local 04:00 boundary, expressed as UTC instants.",
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "$ref": "#/$defs/timestamp" },
+        "end": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "timeline": { "$ref": "#/$defs/timeline" },
+    "alarm": {
+      "type": "object",
+      "required": ["planned", "phone", "playback"],
+      "properties": {
+        "planned": { "$ref": "#/$defs/planned" },
+        "phone": { "$ref": "#/$defs/phone" },
+        "playback": { "$ref": "#/$defs/playback" }
+      }
+    }
+  },
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?Z$",
+      "not": { "pattern": "[\\r\\n\\u2028\\u2029]" }
+    },
+    "nullableTimestamp": {
+      "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }]
+    },
+    "opaqueId": { "type": "string", "minLength": 1 },
+    "nullableId": {
+      "anyOf": [{ "$ref": "#/$defs/opaqueId" }, { "type": "null" }]
+    },
+    "presentFreshness": {
+      "properties": {
+        "observed_at": { "$ref": "#/$defs/timestamp" },
+        "expires_at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "absentFreshness": {
+      "properties": {
+        "observed_at": { "type": "null" },
+        "expires_at": { "type": "null" }
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "required": ["availability", "observed_at", "expires_at", "commitments", "usable_intervals"],
+      "properties": {
+        "availability": { "enum": ["available", "partial", "unavailable"] },
+        "commitments": { "type": "array", "items": { "$ref": "#/$defs/commitment" } },
+        "usable_intervals": { "type": "array", "items": { "$ref": "#/$defs/usableInterval" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "availability": { "const": "unavailable" } } },
+          "then": {
+            "$ref": "#/$defs/absentFreshness",
+            "properties": { "commitments": { "maxItems": 0 } }
+          },
+          "else": { "$ref": "#/$defs/presentFreshness" }
+        },
+        {
+          "if": { "properties": { "availability": { "const": "available" } } },
+          "then": {
+            "properties": {
+              "commitments": { "items": { "properties": { "timing": { "const": "known" } } } }
+            }
+          },
+          "else": { "properties": { "usable_intervals": { "maxItems": 0 } } }
+        }
+      ]
+    },
+    "commitment": {
+      "type": "object",
+      "required": ["id", "label", "start_at", "end_at", "mode", "timing", "prep_at", "leave_at"],
+      "properties": {
+        "id": { "$ref": "#/$defs/opaqueId" },
+        "label": { "type": ["string", "null"], "description": "Short display label, or null if omitted by the provider." },
+        "start_at": { "$ref": "#/$defs/timestamp" },
+        "end_at": { "$ref": "#/$defs/timestamp" },
+        "mode": { "enum": ["in_person", "remote", "unknown"] },
+        "timing": { "enum": ["known", "unknown"] },
+        "prep_at": { "$ref": "#/$defs/nullableTimestamp" },
+        "leave_at": { "$ref": "#/$defs/nullableTimestamp" }
+      },
+      "if": { "properties": { "timing": { "const": "unknown" } } },
+      "then": {
+        "properties": {
+          "prep_at": { "type": "null" },
+          "leave_at": { "type": "null" }
+        }
+      },
+      "else": {
+        "properties": { "mode": { "enum": ["in_person", "remote"] } },
+        "allOf": [
+          {
+            "if": { "properties": { "mode": { "const": "in_person" } } },
+            "then": {
+              "properties": {
+                "prep_at": { "$ref": "#/$defs/timestamp" },
+                "leave_at": { "$ref": "#/$defs/timestamp" }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "mode": { "const": "remote" } } },
+            "then": {
+              "properties": {
+                "prep_at": { "$ref": "#/$defs/timestamp" },
+                "leave_at": { "type": "null" }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "usableInterval": {
+      "type": "object",
+      "required": ["start", "end", "before_id"],
+      "properties": {
+        "start": { "$ref": "#/$defs/timestamp" },
+        "end": { "$ref": "#/$defs/timestamp" },
+        "before_id": { "$ref": "#/$defs/opaqueId" }
+      }
+    },
+    "planned": {
+      "type": "object",
+      "required": ["state", "observed_at", "expires_at", "kind", "wake_at", "deadline_at"],
+      "properties": {
+        "state": { "enum": ["scheduled", "none", "disabled", "unknown"] },
+        "deadline_at": { "$ref": "#/$defs/nullableTimestamp" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "unknown" } } },
+          "then": { "$ref": "#/$defs/absentFreshness" },
+          "else": { "$ref": "#/$defs/presentFreshness" }
+        },
+        {
+          "if": { "properties": { "state": { "const": "scheduled" } } },
+          "then": {
+            "properties": {
+              "kind": { "enum": ["wake", "nap"] },
+              "wake_at": { "$ref": "#/$defs/timestamp" }
+            }
+          },
+          "else": {
+            "properties": {
+              "kind": { "type": "null" },
+              "wake_at": { "type": "null" },
+              "deadline_at": { "type": "null" }
+            }
+          }
+        }
+      ]
+    },
+    "phone": {
+      "type": "object",
+      "required": ["state", "observed_at", "expires_at", "wake_at"],
+      "properties": {
+        "state": { "enum": ["confirmed", "mismatch", "unknown"] }
+      },
+      "if": { "properties": { "state": { "const": "unknown" } } },
+      "then": {
+        "$ref": "#/$defs/absentFreshness",
+        "properties": { "wake_at": { "type": "null" } }
+      },
+      "else": {
+        "$ref": "#/$defs/presentFreshness",
+        "properties": { "wake_at": { "$ref": "#/$defs/timestamp" } }
+      }
+    },
+    "playback": {
+      "type": "object",
+      "required": ["state", "observed_at", "expires_at", "session_id", "ring_id", "original_at", "checked_at"],
+      "properties": {
+        "state": { "enum": ["running", "idle", "snoozed", "failed", "unknown"] },
+        "session_id": { "$ref": "#/$defs/nullableId" },
+        "ring_id": { "$ref": "#/$defs/nullableId" },
+        "original_at": { "$ref": "#/$defs/nullableTimestamp" },
+        "checked_at": { "$ref": "#/$defs/nullableTimestamp" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "unknown" } } },
+          "then": {
+            "$ref": "#/$defs/absentFreshness",
+            "properties": {
+              "session_id": { "type": "null" },
+              "ring_id": { "type": "null" },
+              "original_at": { "type": "null" },
+              "checked_at": { "type": "null" }
+            }
+          },
+          "else": { "$ref": "#/$defs/presentFreshness" }
+        },
+        {
+          "if": { "properties": { "state": { "const": "running" } } },
+          "then": {
+            "properties": {
+              "session_id": { "$ref": "#/$defs/opaqueId" },
+              "ring_id": { "$ref": "#/$defs/opaqueId" },
+              "original_at": { "$ref": "#/$defs/timestamp" },
+              "checked_at": { "$ref": "#/$defs/timestamp" }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "source": "commutecompass",
+  "observed_at": "2027-03-14T06:40:00Z",
+  "expires_at": "2027-03-14T06:43:00Z",
+  "timezone": "America/New_York",
+  "waking_day": { "start": "2027-03-13T09:00:00Z", "end": "2027-03-14T08:00:00Z" },
+  "timeline": {
+    "availability": "available",
+    "observed_at": "2027-03-14T06:40:00Z",
+    "expires_at": "2027-03-14T06:43:00Z",
+    "commitments": [
+      {
+        "id": "fixture-c08", "label": "Sample call",
+        "start_at": "2027-03-14T07:30:00Z", "end_at": "2027-03-14T08:10:00Z",
+        "mode": "remote", "timing": "known",
+        "prep_at": "2027-03-14T07:20:00Z", "leave_at": null
+      }
+    ],
+    "usable_intervals": [
+      { "start": "2027-03-13T09:00:00Z", "end": "2027-03-14T07:20:00Z", "before_id": "fixture-c08" }
+    ]
+  },
+  "alarm": {
+    "planned": { "state": "unknown", "observed_at": null, "expires_at": null, "kind": null, "wake_at": null, "deadline_at": null },
+    "phone": { "state": "unknown", "observed_at": null, "expires_at": null, "wake_at": null },
+    "playback": { "state": "unknown", "observed_at": null, "expires_at": null, "session_id": null, "ring_id": null, "original_at": null, "checked_at": null }
+  }
+}

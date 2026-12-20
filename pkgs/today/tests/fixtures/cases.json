@@ -1,0 +1,162 @@
+[
+  {
+    "id": "before-work", "file": "valid/before-work.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "4h48 · prep 16:30" },
+    "guards": "The work example counts to preparation, not departure or event start, and does not subtract preparation a second time."
+  },
+  {
+    "id": "root-expired", "file": "valid/before-work.json", "now": "2026-12-21T16:45:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "expired", "compact": "" },
+    "guards": "A usable window remains in the stored response but must not display at the exact root expiry."
+  },
+  {
+    "id": "last-second-before-prep", "file": "valid/prep-boundary.json", "now": "2026-12-21T21:29:59Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "0h00 · prep 16:30" },
+    "guards": "A positive sub-minute remainder floors to 00 minutes without hiding the still-current window."
+  },
+  {
+    "id": "exact-prep-boundary", "file": "valid/prep-boundary.json", "now": "2026-12-21T21:30:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "" },
+    "guards": "A fresh response must stop counting at the exclusive end of the usable interval, not at departure."
+  },
+  {
+    "id": "remote-prep-with-additive-fields", "file": "valid/remote.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "0h18 · prep 12:00" },
+    "guards": "A known remote commitment needs no departure or display label; additional members at the root and inside commitments do not break old readers."
+  },
+  {
+    "id": "overlapping-commitments-still-protected", "file": "valid/overlapping-commitments.json", "now": "2026-12-21T18:10:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "" },
+    "guards": "Overlapping commitments are valid; ending the first does not open the next window while the second is still underway."
+  },
+  {
+    "id": "usable-start-after-overlap", "file": "valid/overlapping-commitments.json", "now": "2026-12-21T18:12:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "0h48 · prep 14:00" },
+    "guards": "After both commitments end, use the second published interval and include its exact start."
+  },
+  {
+    "id": "verified-empty", "file": "valid/empty.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "" },
+    "guards": "Complete empty coverage is valid but has no verified preparation deadline; do not invent a trailing window."
+  },
+  {
+    "id": "partial-coverage", "file": "valid/partial.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "" },
+    "guards": "Partial coverage may include a well-timed shift and an unresolved appointment; never reconstruct a countdown from the known shift."
+  },
+  {
+    "id": "unavailable-timeline-with-confirmed-phone", "file": "valid/unavailable.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "", "phone": "confirmed", "playback": "unknown" },
+    "guards": "A fresh envelope reporting an unavailable timeline is valid and keeps independent phone confirmation; that confirmation does not assert playback."
+  },
+  {
+    "id": "late-shift-0130", "file": "valid/late-shift-0130.json", "now": "2026-12-22T06:30:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "0h20 · prep 01:50" },
+    "guards": "Midnight does not roll the waking day over or discard a real after-midnight preparation boundary."
+  },
+  {
+    "id": "late-shift-0330", "file": "valid/late-shift-0330.json", "now": "2026-12-22T08:30:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "" },
+    "guards": "03:30 still belongs to the preceding waking day despite the former 02:00 cutover; being on shift does not imply a window."
+  },
+  {
+    "id": "old-envelope-before-0400", "file": "valid/rollover-old.json", "now": "2026-12-22T08:59:59Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "", "phone": "confirmed" },
+    "guards": "The old envelope remains readable until 04:00; its independent alarm evidence is not clipped to the timeline."
+  },
+  {
+    "id": "old-envelope-at-0400", "file": "valid/rollover-old.json", "now": "2026-12-22T09:00:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "expired", "compact": "", "phone": "unknown" },
+    "guards": "Exactly at 04:00 the old envelope expires and suppresses even its individually unexpired phone evidence."
+  },
+  {
+    "id": "new-envelope-at-0400", "file": "valid/rollover-new.json", "now": "2026-12-22T09:00:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "", "phone": "confirmed" },
+    "guards": "The new waking day may begin at exactly 04:00; retain the ongoing shift's original times and ID and the still-fresh alarm evidence."
+  },
+  {
+    "id": "new-envelope-phone-expiry", "file": "valid/rollover-new.json", "now": "2026-12-22T09:00:30Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "", "phone": "unknown" },
+    "guards": "Publishing the new waking-day envelope does not extend the phone evidence; the plan and root are still fresh at the phone's deadline."
+  },
+  {
+    "id": "new-york-spring-forward", "file": "valid/spring-forward.json", "now": "2027-03-14T06:40:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "0h40 · prep 03:20" },
+    "guards": "The waking day is 23 elapsed hours; 01:40 EST to 03:20 EDT is 40 minutes, not 100."
+  },
+  {
+    "id": "new-york-fall-back", "file": "valid/fall-back.json", "now": "2027-11-07T05:20:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "0h50 · prep 01:10" },
+    "guards": "The waking day is 25 elapsed hours; 01:10 in the second fold is 50 minutes after 01:20 in the first fold."
+  },
+  {
+    "id": "phone-confirmed-and-playback-running", "file": "valid/alarm-evidence.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "4h48 · prep 16:30", "phone": "confirmed", "playback": "running" },
+    "guards": "With a matching acknowledged nap target and separate live playback evidence, retain both states without disturbing the timeline."
+  },
+  {
+    "id": "playback-expired-alone", "file": "valid/alarm-evidence.json", "now": "2026-12-21T16:43:20Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "4h46 · prep 16:30", "phone": "confirmed", "playback": "unknown" },
+    "guards": "At 90 seconds after the last check, playback alone is stale even though the envelope, phone and timeline are fresh."
+  },
+  {
+    "id": "phone-mismatch-with-playback", "file": "valid/phone-mismatch.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "4h48 · prep 16:30", "phone": "mismatch", "playback": "running" },
+    "guards": "A differing phone target within the same clock minute is a mismatch; independent playback is not evidence the phone matched."
+  },
+  {
+    "id": "plan-expired-before-phone", "file": "valid/phone-mismatch.json", "now": "2026-12-21T16:42:30Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "4h47 · prep 16:30", "phone": "unknown", "playback": "running" },
+    "guards": "Phone comparison loses its meaning when the selected plan expires, even though the phone observation and playback are still fresh."
+  },
+  {
+    "id": "timeline-expired-with-playback", "file": "valid/phone-mismatch.json", "now": "2026-12-21T16:43:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": true, "freshness": "fresh", "compact": "", "phone": "unknown", "playback": "running" },
+    "guards": "The root and actual playback can stay fresh after the timeline expires; suppress the countdown but not playback."
+  },
+  {
+    "id": "unsupported-version", "file": "invalid/unsupported-version.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": false, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "An otherwise well-formed response must not bypass the version gate."
+  },
+  {
+    "id": "bad-timestamp", "file": "invalid/bad-timestamp.json", "now": "2026-02-28T16:42:00Z",
+    "expect": { "schema_valid": false, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "A nested UTC timestamp passes the lexical pattern but names an impossible non-leap date; schema format validation is mandatory."
+  },
+  {
+    "id": "future-observation", "file": "invalid/future-observation.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "A root assembled one second in the future is invalid even when expiry and the timeline's own observation are reasonable."
+  },
+  {
+    "id": "dangling-before-id", "file": "invalid/dangling-before-id.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "Matching a preparation timestamp alone cannot rescue an interval whose commitment ID does not exist."
+  },
+  {
+    "id": "reversed-boundaries", "file": "invalid/reversed-boundaries.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "Both interval timestamps can parse and the end can match preparation while the interval is still inverted."
+  },
+  {
+    "id": "partial-with-interval", "file": "invalid/partial-with-interval.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": false, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "A plausible and correctly anchored interval is forbidden if timeline coverage is partial."
+  },
+  {
+    "id": "running-without-ring", "file": "invalid/running-without-ring.json", "now": "2026-12-21T16:42:00Z",
+    "expect": { "schema_valid": false, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "A null ring ID invalidates running playback even if a session ID, original instant and recent check exist."
+  },
+  {
+    "id": "interval-overlaps-protection", "file": "invalid/interval-overlaps-protection.json", "now": "2026-12-21T18:10:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "An interval ending at the correct preparation boundary can still trespass on a different commitment's protected span."
+  },
+  {
+    "id": "expiry-after-waking-day", "file": "invalid/expiry-after-waking-day.json", "now": "2026-12-22T08:58:00Z",
+    "expect": { "schema_valid": true, "semantic_valid": false, "freshness": "invalid", "compact": "" },
+    "guards": "An expiry inside the 180-second TTL still cannot carry an old waking-day envelope past 04:00."
+  }
+]

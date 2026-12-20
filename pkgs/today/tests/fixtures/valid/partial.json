@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "source": "commutecompass",
+  "observed_at": "2026-12-21T16:42:00Z",
+  "expires_at": "2026-12-21T16:45:00Z",
+  "timezone": "America/New_York",
+  "waking_day": { "start": "2026-12-21T09:00:00Z", "end": "2026-12-22T09:00:00Z" },
+  "timeline": {
+    "availability": "partial",
+    "observed_at": "2026-12-21T16:42:00Z",
+    "expires_at": "2026-12-21T16:45:00Z",
+    "commitments": [
+      {
+        "id": "fixture-c06", "label": "Sample unverified appointment",
+        "start_at": "2026-12-21T19:00:00Z", "end_at": "2026-12-21T19:30:00Z",
+        "mode": "unknown", "timing": "unknown",
+        "prep_at": null, "leave_at": null
+      },
+      {
+        "id": "fixture-c01", "label": "Sample shift",
+        "start_at": "2026-12-21T23:00:00Z", "end_at": "2026-12-22T04:00:00Z",
+        "mode": "in_person", "timing": "known",
+        "prep_at": "2026-12-21T21:30:00Z", "leave_at": "2026-12-21T22:12:00Z"
+      }
+    ],
+    "usable_intervals": []
+  },
+  "alarm": {
+    "planned": { "state": "unknown", "observed_at": null, "expires_at": null, "kind": null, "wake_at": null, "deadline_at": null },
+    "phone": { "state": "unknown", "observed_at": null, "expires_at": null, "wake_at": null },
+    "playback": { "state": "unknown", "observed_at": null, "expires_at": null, "session_id": null, "ring_id": null, "original_at": null, "checked_at": null }
+  }
+}

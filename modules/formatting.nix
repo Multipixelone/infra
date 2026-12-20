@@ -50,6 +50,9 @@
             "**/node_modules/*"
             "**/*.code-workspace"
             "pkgs/firefox-addons/generated.nix"
+            # Commonplace owns these frozen wire bytes, including whitespace.
+            "pkgs/today/tests/fixtures/**"
+            "pkgs/today/today/today.schema.json"
             # Upstream plain-text attribution has no formatter syntax.
             "modules/games/datapacks/credits.txt"
           ];

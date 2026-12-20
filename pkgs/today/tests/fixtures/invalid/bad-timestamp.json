@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "source": "commutecompass",
+  "observed_at": "2026-02-28T16:42:00Z",
+  "expires_at": "2026-02-28T16:45:00Z",
+  "timezone": "America/New_York",
+  "waking_day": { "start": "2026-02-28T09:00:00Z", "end": "2026-03-01T09:00:00Z" },
+  "timeline": { "availability": "available", "observed_at": "2026-02-28T16:42:00Z", "expires_at": "2026-02-28T16:45:00Z", "commitments": [], "usable_intervals": [] },
+  "alarm": {
+    "planned": { "state": "scheduled", "observed_at": "2026-02-28T16:42:00Z", "expires_at": "2026-02-28T16:45:00Z", "kind": "wake", "wake_at": "2026-02-29T13:00:00Z", "deadline_at": null },
+    "phone": { "state": "unknown", "observed_at": null, "expires_at": null, "wake_at": null },
+    "playback": { "state": "unknown", "observed_at": null, "expires_at": null, "session_id": null, "ring_id": null, "original_at": null, "checked_at": null }
+  }
+}

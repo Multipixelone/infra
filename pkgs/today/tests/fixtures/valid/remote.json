@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "source": "commutecompass",
+  "observed_at": "2026-12-21T16:42:00Z",
+  "expires_at": "2026-12-21T16:45:00Z",
+  "timezone": "America/New_York",
+  "waking_day": { "start": "2026-12-21T09:00:00Z", "end": "2026-12-22T09:00:00Z" },
+  "timeline": {
+    "availability": "available",
+    "observed_at": "2026-12-21T16:42:00Z",
+    "expires_at": "2026-12-21T16:45:00Z",
+    "commitments": [
+      {
+        "id": "fixture-c02", "label": null,
+        "start_at": "2026-12-21T17:10:00Z", "end_at": "2026-12-21T17:40:00Z",
+        "mode": "remote", "timing": "known",
+        "prep_at": "2026-12-21T17:00:00Z", "leave_at": null,
+        "example_extension": true
+      }
+    ],
+    "usable_intervals": [
+      { "start": "2026-12-21T09:00:00Z", "end": "2026-12-21T17:00:00Z", "before_id": "fixture-c02" }
+    ]
+  },
+  "alarm": {
+    "planned": { "state": "unknown", "observed_at": null, "expires_at": null, "kind": null, "wake_at": null, "deadline_at": null },
+    "phone": { "state": "unknown", "observed_at": null, "expires_at": null, "wake_at": null },
+    "playback": { "state": "unknown", "observed_at": null, "expires_at": null, "session_id": null, "ring_id": null, "original_at": null, "checked_at": null }
+  },
+  "example_extension": { "description": "An additive member a v1 reader can ignore" }
+}

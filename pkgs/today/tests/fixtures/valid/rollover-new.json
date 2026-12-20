@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "source": "commutecompass",
+  "observed_at": "2026-12-22T09:00:00Z",
+  "expires_at": "2026-12-22T09:03:00Z",
+  "timezone": "America/New_York",
+  "waking_day": { "start": "2026-12-22T09:00:00Z", "end": "2026-12-23T09:00:00Z" },
+  "timeline": {
+    "availability": "available",
+    "observed_at": "2026-12-22T09:00:00Z",
+    "expires_at": "2026-12-22T09:03:00Z",
+    "commitments": [
+      {
+        "id": "fixture-c07", "label": "Sample late shift",
+        "start_at": "2026-12-22T07:30:00Z", "end_at": "2026-12-22T09:15:00Z",
+        "mode": "in_person", "timing": "known",
+        "prep_at": "2026-12-22T06:50:00Z", "leave_at": "2026-12-22T07:05:00Z"
+      }
+    ],
+    "usable_intervals": []
+  },
+  "alarm": {
+    "planned": { "state": "scheduled", "observed_at": "2026-12-22T08:58:00Z", "expires_at": "2026-12-22T09:01:00Z", "kind": "wake", "wake_at": "2026-12-22T14:00:00Z", "deadline_at": null },
+    "phone": { "state": "confirmed", "observed_at": "2026-12-22T08:58:00Z", "expires_at": "2026-12-22T09:00:30Z", "wake_at": "2026-12-22T14:00:00Z" },
+    "playback": { "state": "unknown", "observed_at": null, "expires_at": null, "session_id": null, "ring_id": null, "original_at": null, "checked_at": null }
+  }
+}

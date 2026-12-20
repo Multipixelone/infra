@@ -1,0 +1,89 @@
+"""Refresh and read the local CommuteCompass Today v1 snapshot."""
+
+from datetime import datetime
+
+from . import cache
+from .errors import SchemaError, SemanticError, TodayError, TransportError
+from .snapshot import UTC, _validate_wire_snapshot, validate_snapshot
+
+__all__ = [
+    "SchemaError",
+    "SemanticError",
+    "TodayError",
+    "TransportError",
+    "compact",
+    "read_snapshot",
+    "refresh",
+]
+
+
+def _utc_now():
+    return datetime.now(UTC)
+
+
+def read_snapshot(*, cache_home=None, clock=_utc_now):
+    """Read a validated snapshot without modifying the cache or fetching.
+
+    `cache_home` is the base (the equivalent of XDG_CACHE_HOME), and `clock`
+    returns an aware UTC datetime. Expired snapshots remain structurally valid;
+    callers must use the snapshot's freshness methods before displaying them.
+    """
+    with cache.directory(cache_home) as directory:
+        raw = cache.read(directory)
+    return validate_snapshot(raw, now=clock())
+
+
+def compact(*, cache_home=None, clock=_utc_now):
+    """Return a current countdown or an empty string; never fetch or lock."""
+    try:
+        return read_snapshot(cache_home=cache_home, clock=clock).compact(clock())
+    except TodayError:
+        return ""
+
+
+def refresh(*, socket_path=None, cache_home=None, clock=_utc_now):
+    """Publish a fresh wire snapshot; return False for a byte-identical no-op.
+
+    Failures raise TodayError. The injected UTC clock is for validation only;
+    HTTP always uses its own absolute deadline on the monotonic clock.
+    """
+    from .transport import DEFAULT_SOCKET, fetch
+
+    with (
+        cache.directory(cache_home, create=True) as directory,
+        cache.writer_lock(directory),
+    ):
+        raw = fetch(DEFAULT_SOCKET if socket_path is None else socket_path)
+        now = clock()
+        snapshot = validate_snapshot(raw, now=now)
+        if not snapshot.fresh(now):
+            raise TodayError("fetched snapshot is expired")
+
+        def ensure_current():
+            if not snapshot.fresh(clock()):
+                raise TodayError("fetched snapshot is no longer current")
+
+        try:
+            # A valid prior file remains the high-water mark after expiry
+            # or a wall-clock regression, even if readers cannot use it.
+            previous = _validate_wire_snapshot(cache.read(directory))
+        except (
+            cache.MissingCache,
+            cache.OversizedCache,
+            SchemaError,
+            SemanticError,
+        ):
+            previous = None
+        if previous is not None:
+            if snapshot.assembly < previous.assembly:
+                raise TodayError("fetched snapshot is older than cache")
+            if snapshot.assembly == previous.assembly:
+                if raw != previous.raw:
+                    raise TodayError(
+                        "fetched snapshot conflicts with cache at the same assembly time"
+                    )
+                ensure_current()
+                return False
+
+        cache.publish(directory, raw, ensure_current)
+        return True

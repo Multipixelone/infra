@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "source": "commutecompass",
+  "observed_at": "2026-12-21T16:42:00Z",
+  "expires_at": "2026-12-21T16:45:00Z",
+  "timezone": "America/New_York",
+  "waking_day": { "start": "2026-12-21T09:00:00Z", "end": "2026-12-22T09:00:00Z" },
+  "timeline": {
+    "availability": "available",
+    "observed_at": "2026-12-21T16:42:00Z",
+    "expires_at": "2026-12-21T16:43:00Z",
+    "commitments": [
+      {
+        "id": "fixture-c01", "label": "Sample shift",
+        "start_at": "2026-12-21T23:00:00Z", "end_at": "2026-12-22T04:00:00Z",
+        "mode": "in_person", "timing": "known",
+        "prep_at": "2026-12-21T21:30:00Z", "leave_at": "2026-12-21T22:12:00Z"
+      }
+    ],
+    "usable_intervals": [
+      { "start": "2026-12-21T09:00:00Z", "end": "2026-12-21T21:30:00Z", "before_id": "fixture-c01" }
+    ]
+  },
+  "alarm": {
+    "planned": { "state": "scheduled", "observed_at": "2026-12-21T16:39:30Z", "expires_at": "2026-12-21T16:42:30Z", "kind": "nap", "wake_at": "2026-12-21T16:41:30Z", "deadline_at": null },
+    "phone": { "state": "mismatch", "observed_at": "2026-12-21T16:42:00Z", "expires_at": "2026-12-21T16:45:00Z", "wake_at": "2026-12-21T16:41:00Z" },
+    "playback": { "state": "running", "observed_at": "2026-12-21T16:41:55Z", "expires_at": "2026-12-21T16:43:20Z", "session_id": "fixture-s01", "ring_id": "fixture-r01", "original_at": "2026-12-21T16:41:30Z", "checked_at": "2026-12-21T16:41:50Z" }
+  }
+}
