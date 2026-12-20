@@ -37,6 +37,25 @@ let
     hm@{ pkgs, ... }:
     let
       hasOpencodeJwt = builtins.pathExists opencodeJwtFile;
+      # Keep OpenCode automation prompts out of live Honcho sync and V2 transcript imports.
+      honchoPlugin =
+        pkgs.runCommand "opencode-honcho-0.3.0"
+          {
+            src = pkgs.fetchurl {
+              url = "https://registry.npmjs.org/@honcho-ai/opencode-honcho/-/opencode-honcho-0.3.0.tgz";
+              hash = "sha256-Q9vBKo3rx0GpEmsma7NfvEgRgR6zLyvxP7Ic+ArapzA=";
+            };
+          }
+          ''
+            mkdir -p "$out"
+            tar -xzf "$src" -C "$out" --strip-components=1
+            substituteInPlace "$out/dist/server.js" \
+              --replace-fail '|| metadata.schedule !== undefined);' \
+              '|| metadata.schedule !== undefined || metadata.automation !== undefined);'
+            substituteInPlace "$out/dist/tui.js" "$out/dist/import.js" \
+              --replace-fail '      for (const message of page.data) {' \
+              $'      for (const message of page.data) {\n        if (message.type === "user" && message.metadata?.automation !== undefined)\n          continue;'
+          '';
       tokenPath = hm.config.age.secrets.honcho-opencode-jwt.path;
       tunnelPackage = if openclawGateway then hm.config.opencodeSystemd.package else pkgs.opencode;
       opencodeWithHoncho =
@@ -75,7 +94,7 @@ let
         programs.opencode = {
           package = lib.mkForce (opencodeWithHoncho tunnelPackage "tunnel");
           settings.plugins = [
-            "@honcho-ai/opencode-honcho@0.3.0"
+            "${honchoPlugin}"
             "${./honcho-repo-handoff}"
           ];
         };
