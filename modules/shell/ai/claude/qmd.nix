@@ -68,9 +68,9 @@ in
           }
           ''
             mkdir -p "$out/bin"
-            # The upstream wrapper resets LD_LIBRARY_PATH; add the loader inside its assignment.
+            # Add the loader inside the upstream assignment; keep the gaming overlay out of headless inference.
             substitute ${lib.getExe upstreamQmd} "$out/bin/qmd" \
-              --replace-fail 'export LD_LIBRARY_PATH=' 'export LD_LIBRARY_PATH=${pkgs.vulkan-loader}/lib:'
+              --replace-fail 'export LD_LIBRARY_PATH=' 'unset MANGOHUD MANGOHUD_DLSYM; export LD_LIBRARY_PATH=${pkgs.vulkan-loader}/lib:'
             chmod +x "$out/bin/qmd"
           '';
 
