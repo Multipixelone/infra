@@ -1,4 +1,4 @@
-{ config, ... }:
+{ config, lib, ... }:
 {
   flake.modules.homeManager.base.programs.git = {
     settings = {
@@ -11,7 +11,7 @@
         name = config.flake.meta.accounts.github.username;
       };
       init.defaultBranch = "main";
-      merge.conflictStyle = "zdiff3";
+      merge.conflictStyle = lib.mkDefault "zdiff3";
       diff = {
         algorithm = "histogram";
         colorMoved = "default";
