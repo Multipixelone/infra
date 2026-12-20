@@ -11,6 +11,7 @@ let
   hasTokenSecret = builtins.pathExists tokenSecret;
 
   domain = "git.finnrut.is";
+  username = "tunnel";
   # Forgejo's built-in Go SSH server, not the host's sshd — impa's own sshd is
   # reached at impa.hosts.nyc.finnrut.is and is a different key entirely.
   sshPort = 2222;
@@ -18,9 +19,7 @@ in
 {
   flake = {
     meta.accounts.forgejo = {
-      inherit domain sshPort;
-      # The forge account, which is not the GitHub account in meta.accounts.github.
-      username = "tunnel";
+      inherit domain sshPort username;
     };
 
     modules = {
@@ -125,16 +124,11 @@ in
             ]
           );
 
-          # Mirrors the `gh:` shorthand in modules/forges/github.nix: fetch over
-          # https, push over ssh.
-          #
-          # scp-style rather than `ssh://git@host:2222/`, so the port stays in
-          # the Host block above and out of every URL. git's insteadOf is a
-          # plain prefix substitution, so `forge:tunnel/infra` expands to
-          # `git@git.finnrut.is:tunnel/infra` and ssh supplies the rest.
+          # Both `forge:tunnel/infra` and `fj:infra` use SSH for fetch and push.
+          # The Host block above supplies the port and identity.
           programs.git.settings.url = lib.mkIf hasSshSecret {
-            "https://${domain}/".insteadOf = "forge:";
-            "git@${domain}:".pushInsteadOf = "forge:";
+            "git@${domain}:".insteadOf = "forge:";
+            "git@${domain}:${username}/".insteadOf = "fj:";
           };
         };
     };
