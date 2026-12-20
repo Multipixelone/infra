@@ -1,4 +1,7 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
+let
+  inherit (config.flake.meta.owner) username;
+in
 {
   tack.inputs.commutecompass = {
     url = "github:Multipixelone/commutecompass";
@@ -29,6 +32,13 @@
     {
       imports = [ inputs.commutecompass.nixosModules.default ];
 
+      home-manager.users.${username}.programs.today = {
+        enable = true;
+        refresh.enable = true;
+        starship.enable = true;
+        zellij.enable = true;
+      };
+
       age.secrets."commutecompass" = {
         file = "${inputs.secrets}/commutecompass/tokens.age";
         owner = "tunnel";
@@ -49,6 +59,7 @@
         group = "users";
         createUser = false;
         createGroup = false;
+        today.enable = true;
 
         # Enable the wake/nap alarm with a runtime-only personal sound file
         # and a fixed ten-second volume ramp; pass other settings through.
