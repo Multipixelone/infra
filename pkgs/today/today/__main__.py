@@ -1,3 +1,4 @@
+import os
 import sys
 
 from . import (
@@ -27,6 +28,20 @@ def _write_wire(raw):
         output.write(raw)
 
 
+def _print_view(text):
+    if (
+        sys.stdout.isatty()
+        and "NO_COLOR" not in os.environ
+        and os.environ.get("TERM") != "dumb"
+    ):
+        import shutil
+
+        from .style import terminal_view
+
+        text = terminal_view(text, shutil.get_terminal_size().columns)
+    print(text)
+
+
 def _sleep_goal(args):
     if not args:
         return None
@@ -43,7 +58,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     try:
         if not argv:
-            print(detail())
+            _print_view(detail())
         elif argv == ["--json"]:
             _write_wire(json_snapshot())
         elif argv[0] == "--sleep":
@@ -52,7 +67,7 @@ def main(argv=None):
             except ValueError as error:
                 print(f"today: {error}", file=sys.stderr)
                 return 2
-            print(sleep(goal_minutes=goal))
+            _print_view(sleep(goal_minutes=goal))
         elif len(argv) == 1 and argv[0] in ("--compact", "--prompt", "--progress"):
             views = {"--compact": compact, "--prompt": prompt, "--progress": progress}
             text = views[argv[0]]()

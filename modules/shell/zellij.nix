@@ -72,7 +72,7 @@
 
             ${hmArgs.lib.optionalString todayEnabled ''
               today_command "${zellijToday.adapter}/bin/zellij-today"
-              today_format " {output} "
+              today_format "#[fg=#${colors.base02}]#[bg=#${colors.base02},fg=#${colors.base0C},bold]{output}#[fg=#${colors.base02}]"
             ''}
             border_enabled  "false"
             border_char     "─"

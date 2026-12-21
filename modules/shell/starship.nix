@@ -161,7 +161,8 @@
                   ${lib.getExe' pkgs.coreutils "env"} XDG_CACHE_HOME=${lib.escapeShellArg config.xdg.cacheHome} \
                   ${lib.getExe today.package} --prompt </dev/null 2>/dev/null
               '';
-              format = "($output )";
+              style = "bold #${config.lib.stylix.colors.base0C}";
+              format = "([$output]($style) )";
             };
           };
         };
