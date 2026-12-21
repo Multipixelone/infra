@@ -35,6 +35,7 @@ in
       home-manager.users.${username}.programs.today = {
         enable = true;
         refresh.enable = true;
+        firefoxNativeMessaging.enable = true;
         starship.enable = true;
         zellij.enable = true;
       };

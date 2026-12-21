@@ -15,6 +15,7 @@ in
 
       programs.today = {
         enable = true;
+        firefoxNativeMessaging.enable = true;
         starship.enable = true;
         zellij.enable = true;
         darwinForward = {

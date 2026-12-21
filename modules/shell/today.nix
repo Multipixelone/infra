@@ -25,6 +25,15 @@
         export XDG_CACHE_HOME=${lib.escapeShellArg config.xdg.cacheHome}
         exec ${lib.getExe cfg.package} refresh --socket ${lib.escapeShellArg cfg.refresh.socketPath}
       '';
+      nativeHost = "is.finnrut.commonplace_today";
+      nativeHostDirectory =
+        if hostPlatform.isDarwin then
+          "Library/Application Support/Mozilla/NativeMessagingHosts"
+        else
+          ".mozilla/native-messaging-hosts";
+      nativeHostCommand = pkgs.writeShellScript "today-native-messaging" ''
+        exec ${cfg.package}/libexec/today-native-messaging ${lib.escapeShellArg config.xdg.cacheHome} "$@"
+      '';
       forward = cfg.darwinForward;
       forwardConfigured = lib.all (value: value != null) [
         forward.hostAlias
@@ -98,6 +107,10 @@
             description = "Absolute runtime path to a known_hosts file with Link's preverified host key under hostAlias.";
           };
         };
+        firefoxNativeMessaging.enable = lib.mkEnableOption ''
+          the read-only Firefox native host for the Commonplace Today extension.
+          This does not install the extension or change browser settings.
+        '';
         starship.enable = lib.mkEnableOption "the cache-only Today countdown in the Starship right prompt";
         zellij.enable = lib.mkEnableOption "the cache-only Today countdown in the Zellij status bar";
       };
@@ -105,6 +118,15 @@
       config = lib.mkMerge [
         (lib.mkIf cfg.enable {
           home.packages = [ cfg.package ];
+        })
+        (lib.mkIf cfg.firefoxNativeMessaging.enable {
+          home.file."${nativeHostDirectory}/${nativeHost}.json".text = builtins.toJSON {
+            name = nativeHost;
+            description = "Read the private local Today cache";
+            path = toString nativeHostCommand;
+            type = "stdio";
+            allowed_extensions = [ "commonplace-today@finnrut.is" ];
+          };
         })
         (lib.mkIf cfg.refresh.enable {
           assertions = [
