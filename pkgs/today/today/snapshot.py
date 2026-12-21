@@ -420,19 +420,24 @@ class Snapshot:
     def playback_state(self, now):
         return self._effective_alarm_state("playback", now)
 
-    def local_time(self, value):
-        """Format a validated wire timestamp with the local date and offset."""
-        instant = _instant(value)
-        try:
-            local = _display_time(instant, self._zone).isoformat(
-                sep=" ", timespec="seconds"
-            )
-        except OverflowError:
-            # A legal UTC alarm target can be out of local datetime range.
-            return value
+    def local_datetime(self, instant):
+        """Convert the whole seconds of a UTC instant to the source time zone."""
+        return _display_time(instant, self._zone)
+
+    def format_local_instant(self, instant):
+        """Format a UTC instant with the local date, fraction, and offset."""
+        local = self.local_datetime(instant).isoformat(sep=" ", timespec="seconds")
         if instant[1]:
             return f"{local[:19]}.{instant[1]}{local[19:]}"
         return local
+
+    def local_time(self, value):
+        """Format a validated wire timestamp with the local date and offset."""
+        try:
+            return self.format_local_instant(_instant(value))
+        except OverflowError:
+            # A legal UTC alarm target can be out of local datetime range.
+            return value
 
 
 def _validate_wire_snapshot(raw):

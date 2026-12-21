@@ -18,6 +18,7 @@ __all__ = [
     "prompt",
     "read_snapshot",
     "refresh",
+    "sleep",
 ]
 
 
@@ -71,6 +72,18 @@ def progress(*, cache_home=None, clock=_utc_now):
         return render_progress(*_read_current(cache_home, clock))
     except TodayError:
         return ""
+
+
+def sleep(*, cache_home=None, clock=_utc_now, goal_minutes=None):
+    """Return a local wake plan and optional elapsed time-in-bed target."""
+    from .schedule import render_sleep
+
+    if goal_minutes is not None and (
+        type(goal_minutes) is not int or not 1 <= goal_minutes <= 1440
+    ):
+        raise TodayError("goal minutes must be a whole number from 1 to 1440")
+    snapshot, now = _read_current(cache_home, clock)
+    return render_sleep(snapshot, now, goal_minutes)
 
 
 def detail(*, cache_home=None, clock=_utc_now):

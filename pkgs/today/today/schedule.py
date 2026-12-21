@@ -1,4 +1,4 @@
-"""Select and render the current activity and next verified preparation."""
+"""Render schedule milestones and planned wake times from validated evidence."""
 
 from typing import NamedTuple
 
@@ -66,15 +66,77 @@ def _duration(minutes):
     return f"{hours}h{minutes:02}" if hours else f"{minutes}m"
 
 
+def _select_wake(snapshot, now, instant):
+    state = snapshot.alarm_evidence_state("planned", now)
+    if state != "scheduled":
+        return None, {
+            "disabled": "wake scheduling is disabled",
+            "none": "no planned wake",
+            "stale": "planned alarm evidence is stale",
+            "unknown": "planned alarm state is unknown",
+        }[state]
+    plan = snapshot.data["alarm"]["planned"]
+    if plan["kind"] != "wake":
+        return None, "the scheduled alarm is a nap, not a planned wake"
+    wake = _instant(plan["wake_at"])
+    if wake <= instant:
+        return None, "the planned wake is not in the future"
+    return wake, None
+
+
+def _wake_prompt(snapshot, now, instant):
+    if snapshot.timeline_state(now) != "available":
+        return ""
+    hour = snapshot.local_datetime(instant).hour
+    if 4 <= hour < 22:
+        return ""
+    wake, _ = _select_wake(snapshot, now, instant)
+    if wake is None or wake > (instant[0] + 12 * 3600, instant[1]):
+        return ""
+    return f"{_duration(_minutes_between(instant, wake))} until planned wake"
+
+
 def render_prompt(snapshot, now):
     active, upcoming = _select(snapshot, now)
     instant = _read_time(now)
     if active is not None and active.phase != "event":
         target = "leave" if active.phase == "prep" else "start"
         return f"{_duration(_minutes_between(instant, active.end))} until {target}"
-    if upcoming is None:
+    if upcoming is not None:
+        return f"{_duration(_minutes_between(instant, upcoming))} until prep"
+    if active is not None:
         return ""
-    return f"{_duration(_minutes_between(instant, upcoming))} until prep"
+    return _wake_prompt(snapshot, now, instant)
+
+
+def render_sleep(snapshot, now, goal_minutes):
+    instant = _read_time(now)
+    wake, explanation = _select_wake(snapshot, now, instant)
+    if wake is None:
+        return f"Sleep planning unavailable: {explanation}."
+
+    plan = snapshot.data["alarm"]["planned"]
+    lines = [
+        f"Planned wake: {snapshot.local_time(plan['wake_at'])}",
+        f"Time until wake: {_duration(_minutes_between(instant, wake))}",
+    ]
+    deadline = plan["deadline_at"]
+    if deadline is not None and _instant(deadline) > wake:
+        lines.append(f"Final deadline: {snapshot.local_time(deadline)}")
+    if goal_minutes is not None:
+        lines.append(f"Time-in-bed goal: {_duration(goal_minutes)}")
+        bedtime = (wake[0] - goal_minutes * 60, wake[1])
+        try:
+            target = snapshot.format_local_instant(bedtime)
+        except (OverflowError, ValueError):
+            lines.append("Bedtime target: outside the supported calendar range")
+        else:
+            qualifier = " (already past)" if bedtime < instant else ""
+            lines.append(f"Bedtime target: {target}{qualifier}")
+    if snapshot.phone_state(now) == "mismatch":
+        lines.append("Warning: the phone acknowledgment differs from the planned wake.")
+    lines.append("A schedule is not confirmation that an alarm will ring.")
+    return "\n".join(lines)
 
 
 def _elapsed(start, end):

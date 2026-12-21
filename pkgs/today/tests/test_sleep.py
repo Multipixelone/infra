@@ -1,0 +1,289 @@
+"""Explicit sleep estimates and the offline Fish wake fallback."""
+
+import json
+from datetime import timedelta
+from functools import partial
+from unittest.mock import patch
+
+import today
+import today.__main__ as cli
+from today_test_support import WORK, IsolatedCacheCase, read_fixture
+
+NIGHT = "2026-12-22T03:00:00Z"  # 22:00 in the snapshot's America/New_York.
+WAKE = "2026-12-22T10:30:00Z"
+
+
+class SleepCliTests(IsolatedCacheCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(
+            patch("socket.socket", side_effect=AssertionError("read opened a socket"))
+        )
+
+    def run_sleep(self, *args):
+        with patch.object(cli, "sleep", partial(today.sleep, clock=self.clock)):
+            return self.invoke("--sleep", *args)
+
+    def run_prompt(self):
+        with patch.object(cli, "prompt", partial(today.prompt, clock=self.clock)):
+            status, stdout, stderr = self.invoke("--prompt")
+        self.assertEqual((status, stderr), (0, ""))
+        return stdout
+
+    def night(self, now=NIGHT, *, wake=WAKE, day=None):
+        """A fresh, quiet evening with a scheduled wake and no phone evidence."""
+        self.clock.set(now)
+        expiry = self.clock() + timedelta(minutes=3)
+        expires = expiry.isoformat().replace("+00:00", "Z")
+        payload = json.loads(read_fixture("valid/empty.json"))
+        payload.update(observed_at=now, expires_at=expires)
+        if day is not None:
+            payload["waking_day"] = {"start": day[0], "end": day[1]}
+        payload["timeline"].update(observed_at=now, expires_at=expires)
+        payload["alarm"]["planned"].update(
+            state="scheduled",
+            kind="wake",
+            wake_at=wake,
+            observed_at=now,
+            expires_at=expires,
+        )
+        return payload
+
+    def seed_night(self, payload):
+        raw = json.dumps(payload).encode()
+        self.seed_cache(raw)
+        return raw
+
+    def assert_sleep_view(self, *args):
+        status, stdout, stderr = self.run_sleep(*args)
+        self.assertEqual((status, stderr), (0, ""))
+        return stdout
+
+    def test_goal_and_countdown_use_elapsed_time_across_dst(self):
+        # 22:30 EST Saturday to 07:00 EDT Sunday is 7h30 elapsed, not 8h30.
+        payload = self.night(
+            "2027-03-14T03:30:00Z",
+            wake="2027-03-14T11:00:00Z",
+            day=("2027-03-13T09:00:00Z", "2027-03-14T08:00:00Z"),
+        )
+        payload["alarm"]["planned"]["deadline_at"] = "2027-03-14T11:30:00Z"
+        raw = self.seed_night(payload)
+        before = self.cache_file.stat()
+
+        text = self.assert_sleep_view()
+        self.assertRegex(text, r"(?m)^Planned wake:.*2027-03-14[ T]07:00")
+        self.assertRegex(text, r"(?m)^Final deadline:.*2027-03-14[ T]07:30")
+        self.assertRegex(text, r"(?m)^Time until wake: 7h30$")
+        self.assertNotIn("Bedtime target:", text)
+        self.assertNotIn("Time-in-bed goal:", text)
+
+        text = self.assert_sleep_view("--goal-minutes", "480")
+        self.assertRegex(text, r"(?m)^Time until wake: 7h30$")
+        self.assertIn("Time-in-bed goal:", text)
+        self.assertRegex(
+            text, r"(?m)^Bedtime target:.*2027-03-13[ T]22:00(?::00)?\s*(?:UTC)?-05:00"
+        )
+        self.assertRegex(text, r"(?i)\b(?:past|ago)\b")
+        self.assertNotRegex(
+            text, r"(?im)^(?:guaranteed sleep|medication|sleep stages?|REM):"
+        )
+
+        self.assertEqual(self.run_prompt(), "7h30 until planned wake\n")
+        self.assertEqual(self.cache_file.read_bytes(), raw)
+        after = self.cache_file.stat()
+        self.assertEqual(
+            (before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns)
+        )
+        self.assertEqual(list(self.cache_dir.iterdir()), [self.cache_file])
+
+    def test_autumn_goal_distinguishes_the_two_occurrences_of_0130(self):
+        self.seed_night(
+            self.night(
+                "2027-11-07T03:45:00Z",
+                wake="2027-11-07T06:30:00Z",
+                day=("2027-11-06T08:00:00Z", "2027-11-07T09:00:00Z"),
+            )
+        )
+        # Wake is the second 01:30; one elapsed hour earlier is the first.
+        # Three elapsed hours earlier is on the previous local date.
+        for goal, target in (
+            ("60", r"2027-11-07[ T]01:30"),
+            ("180", r"2027-11-06[ T]23:30"),
+        ):
+            with self.subTest(goal=goal):
+                text = self.assert_sleep_view("--goal-minutes", goal)
+                self.assertRegex(
+                    text,
+                    r"(?m)^Planned wake:.*2027-11-07[ T]01:30(?::00)?\s*(?:UTC)?-05:00",
+                )
+                self.assertRegex(
+                    text, rf"(?m)^Bedtime target:.*{target}(?::00)?\s*(?:UTC)?-04:00"
+                )
+                self.assertRegex(text, r"(?m)^Time until wake: 2h45$")
+
+    def test_last_second_keeps_countdown_until_exact_wake(self):
+        wake = "2026-12-22T03:01:00Z"
+        self.seed_night(self.night(wake=wake))
+        self.clock.set("2026-12-22T03:00:59Z")
+        self.assertRegex(self.assert_sleep_view(), r"(?m)^Time until wake: 0m$")
+        self.assertEqual(self.run_prompt(), "0m until planned wake\n")
+
+        self.clock.set(wake)
+        self.assertNotIn("Time until wake:", self.assert_sleep_view())
+        self.assertEqual(self.run_prompt(), "")
+
+    def test_fresh_phone_mismatch_warns_but_does_not_replace_wake(self):
+        payload = self.night()
+        payload["alarm"]["phone"].update(
+            state="mismatch",
+            observed_at=NIGHT,
+            expires_at="2026-12-22T03:00:30Z",
+            wake_at="2026-12-22T10:00:00Z",
+        )
+        self.seed_night(payload)
+        warning = (
+            r"(?i)\b(?:mismatch|differs?|does not match|doesn't match|disagrees?)\b"
+        )
+        text = self.assert_sleep_view()
+        self.assertIn("phone", text.lower())
+        self.assertRegex(text, warning)
+        self.assertRegex(text, r"(?m)^Time until wake: 7h30$")
+
+        self.clock.set("2026-12-22T03:00:30Z")
+        text = self.assert_sleep_view()
+        self.assertNotRegex(text, warning)
+        self.assertIn("Time until wake:", text)
+
+    def test_no_countdown_without_a_fresh_strictly_future_wake(self):
+        for case, changes, explanation in (
+            ("disabled", {"state": "disabled"}, r"disabled"),
+            ("none", {"state": "none"}, r"\bnone\b|no (?:planned |scheduled )?wake"),
+            ("unknown", {"state": "unknown"}, r"unknown|unavailable"),
+            (
+                "stale plan",
+                {"observed_at": "2026-12-22T02:59:00Z", "expires_at": NIGHT},
+                r"stale|expired",
+            ),
+            ("nap", {"kind": "nap"}, r"\bnap\b"),
+            ("at target", {"wake_at": NIGHT}, r"past|reached|passed|not .{0,12}future"),
+            (
+                "past target",
+                {"wake_at": "2026-12-22T02:59:59Z"},
+                r"past|reached|passed|not .{0,12}future",
+            ),
+        ):
+            with self.subTest(case=case):
+                payload = self.night()
+                planned = payload["alarm"]["planned"]
+                planned.update(changes)
+                if planned["state"] != "scheduled":
+                    planned.update(kind=None, wake_at=None)
+                if planned["state"] == "unknown":
+                    planned.update(observed_at=None, expires_at=None)
+                self.seed_night(payload)
+                text = self.assert_sleep_view("--goal-minutes", "480")
+                self.assertRegex(text.lower(), explanation)
+                self.assertNotIn("Time until wake:", text)
+                self.assertNotIn("Bedtime target:", text)
+                self.assertEqual(self.run_prompt(), "")
+
+    def test_missing_and_expired_root_are_errors_only_for_explicit_view(self):
+        for case in ("missing", "stale"):
+            with self.subTest(case=case):
+                if case == "stale":
+                    payload = self.night()
+                    # Only the root is stale; the wake and timeline are fresh.
+                    payload["expires_at"] = "2026-12-22T03:01:00Z"
+                    self.seed_night(payload)
+                    self.clock.set(payload["expires_at"])
+                status, stdout, stderr = self.run_sleep()
+                self.assertNotIn(status, (0, 2))
+                self.assertEqual(stdout, "")
+                self.assertIn(case, stderr.lower())
+                self.assertNotIn(str(self.cache_home), stderr)
+                self.assertEqual(self.run_prompt(), "")
+                if case == "missing":
+                    self.assertFalse(self.cache_home.exists())
+
+    def test_goal_minutes_accepts_endpoints_and_rejects_invalid_arguments(self):
+        self.seed_night(self.night())
+        for goal, local_target in (
+            ("1", r"2026-12-22[ T]05:29"),
+            ("1440", r"2026-12-21[ T]05:30"),
+        ):
+            with self.subTest(goal=goal):
+                text = self.assert_sleep_view("--goal-minutes", goal)
+                self.assertRegex(text, rf"(?m)^Bedtime target:.*{local_target}")
+        for case, args in (
+            ("zero", ("0",)),
+            ("above maximum", ("1441",)),
+            ("negative", ("-1",)),
+            ("not an integer", ("not-a-number",)),
+            ("overlong integer", ("9" * 5000,)),
+            ("missing value", ()),
+        ):
+            with self.subTest(case=case):
+                status, stdout, stderr = self.run_sleep("--goal-minutes", *args)
+                self.assertEqual((status, stdout), (2, ""))
+                self.assertTrue(stderr.strip())
+
+    def test_prompt_enforces_snapshot_local_hours_and_elapsed_horizon(self):
+        for now, wake, day, expected in (
+            ("2026-12-22T02:59:59Z", WAKE, None, ""),  # 21:59:59 local.
+            (NIGHT, WAKE, None, "7h30 until planned wake\n"),  # 22:00 local.
+            ("2026-12-22T08:59:59Z", WAKE, None, "1h30 until planned wake\n"),
+            (
+                "2026-12-22T09:00:00Z",
+                WAKE,
+                ("2026-12-22T09:00:00Z", "2026-12-23T09:00:00Z"),
+                "",  # 04:00 local with a fresh new waking-day envelope.
+            ),
+            (NIGHT, "2026-12-22T15:00:00Z", None, "12h00 until planned wake\n"),
+            (NIGHT, "2026-12-22T15:00:01Z", None, ""),  # Do not floor before gating.
+        ):
+            with self.subTest(now=now, wake=wake):
+                payload = self.night(now, wake=wake, day=day)
+                # Cap the old envelope at 04:00 without changing branch expiry.
+                payload["expires_at"] = min(
+                    payload["expires_at"], payload["waking_day"]["end"]
+                )
+                self.seed_night(payload)
+                self.assertEqual(self.run_prompt(), expected)
+
+    def test_prompt_requires_fresh_complete_timeline_evidence(self):
+        for case in ("partial", "unavailable", "stale"):
+            with self.subTest(case=case):
+                payload = self.night()
+                timeline = payload["timeline"]
+                if case == "stale":
+                    self.clock.set("2026-12-22T03:01:00Z")
+                    timeline["expires_at"] = "2026-12-22T03:01:00Z"
+                elif case == "unavailable":
+                    timeline.update(
+                        availability=case, observed_at=None, expires_at=None
+                    )
+                else:
+                    timeline["availability"] = case
+                self.seed_night(payload)
+                self.assertIn("Time until wake:", self.assert_sleep_view())
+                self.assertEqual(self.run_prompt(), "")
+
+    def test_prompt_preserves_schedule_priority_and_never_wakes_over_active_event(self):
+        for now, expected in (
+            (NIGHT, "15m until prep\n"),
+            ("2026-12-22T03:15:00Z", "15m until leave\n"),
+            ("2026-12-22T03:30:00Z", "15m until start\n"),
+            ("2026-12-22T03:45:00Z", ""),
+        ):
+            with self.subTest(now=now):
+                payload = self.night(now)
+                shift = json.loads(WORK)["timeline"]["commitments"][0]
+                shift.update(
+                    prep_at="2026-12-22T03:15:00Z",
+                    leave_at="2026-12-22T03:30:00Z",
+                    start_at="2026-12-22T03:45:00Z",
+                    end_at="2026-12-22T05:00:00Z",
+                )
+                payload["timeline"]["commitments"] = [shift]
+                self.seed_night(payload)
+                self.assertEqual(self.run_prompt(), expected)

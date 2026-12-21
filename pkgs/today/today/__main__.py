@@ -1,10 +1,19 @@
 import sys
 
-from . import TodayError, compact, detail, json_snapshot, progress, prompt, refresh
+from . import (
+    TodayError,
+    compact,
+    detail,
+    json_snapshot,
+    progress,
+    prompt,
+    refresh,
+    sleep,
+)
 
 _USAGE = (
     "usage: today [--json | --compact | --prompt | --progress]"
-    " | today refresh [--socket PATH]"
+    " | today --sleep [--goal-minutes N] | today refresh [--socket PATH]"
 )
 
 
@@ -18,6 +27,18 @@ def _write_wire(raw):
         output.write(raw)
 
 
+def _sleep_goal(args):
+    if not args:
+        return None
+    if len(args) == 2 and args[0] == "--goal-minutes":
+        token = args[1]
+        if token.isascii() and token.isdecimal():
+            digits = token.lstrip("0")
+            if 1 <= len(digits) <= 4 and 1 <= (minutes := int(digits)) <= 1440:
+                return minutes
+    raise ValueError("--goal-minutes requires a whole number from 1 to 1440")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     try:
@@ -25,6 +46,13 @@ def main(argv=None):
             print(detail())
         elif argv == ["--json"]:
             _write_wire(json_snapshot())
+        elif argv[0] == "--sleep":
+            try:
+                goal = _sleep_goal(argv[1:])
+            except ValueError as error:
+                print(f"today: {error}", file=sys.stderr)
+                return 2
+            print(sleep(goal_minutes=goal))
         elif len(argv) == 1 and argv[0] in ("--compact", "--prompt", "--progress"):
             views = {"--compact": compact, "--prompt": prompt, "--progress": progress}
             text = views[argv[0]]()
