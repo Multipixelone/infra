@@ -49,6 +49,19 @@ class SleepCliTests(IsolatedCacheCase):
         )
         return payload
 
+    def disabled_target(self, *, skip_verified=True):
+        payload = self.night()
+        alarm = payload["alarm"]
+        alarm["planned"].update(state="disabled", kind=None, wake_at=None)
+        alarm["wake_target"] = {
+            "observed_at": NIGHT,
+            "expires_at": "2026-12-22T03:03:00Z",
+            "wake_at": WAKE,
+            "deadline_at": None,
+            "skip_verified": skip_verified,
+        }
+        return payload
+
     def seed_night(self, payload):
         raw = json.dumps(payload).encode()
         self.seed_cache(raw)
@@ -187,6 +200,104 @@ class SleepCliTests(IsolatedCacheCase):
                 self.assertNotIn("Bedtime target:", text)
                 self.assertEqual(self.run_prompt(), "")
 
+    def test_disabled_target_is_labeled_and_skip_controls_prompt(self):
+        for verified in (True, False):
+            with self.subTest(skip_verified=verified):
+                payload = self.disabled_target(skip_verified=verified)
+                # Partial coverage is sufficient for a labeled target, not for
+                # a claim of usable time or a promise that an alarm will ring.
+                payload["timeline"]["availability"] = "partial"
+                target = payload["alarm"].pop("wake_target")
+                self.seed_night(payload)
+                ordinary_detail = self.invoke()
+                payload["alarm"]["wake_target"] = target
+                raw = self.seed_night(payload)
+                self.assertEqual(self.invoke(), ordinary_detail)
+                self.assertEqual(
+                    self.invoke("--json", binary_stdout=True), (0, raw, "")
+                )
+                text = self.assert_sleep_view()
+                self.assertRegex(
+                    text, r"(?m)^Wake target \(alarm disabled\):.*2026-12-22[ T]05:30"
+                )
+                self.assertRegex(text, r"(?m)^Time until target: 7h30$")
+                self.assertNotIn("Planned wake:", text)
+                self.assertNotIn("Time until wake:", text)
+                self.assertNotIn("Final deadline:", text)
+                self.assertNotIn("Bedtime target:", text)
+                with_goal = self.assert_sleep_view("--goal-minutes", "480")
+                self.assertRegex(
+                    with_goal, r"(?m)^Bedtime target:.*2026-12-21[ T]21:30"
+                )
+                if not verified:
+                    self.assertRegex(text, r"(?im)^warning:.*(?:skip|unverified)")
+                expected = "7h30 until target (alarm off)\n" if verified else ""
+                self.assertEqual(self.run_prompt(), expected)
+                self.assertEqual(self.invoke("--compact"), (0, "", ""))
+
+    def test_enabled_wake_wins_over_a_valid_but_different_target(self):
+        payload = self.disabled_target()
+        payload["alarm"]["planned"].update(
+            state="scheduled", kind="wake", wake_at="2026-12-22T11:00:00Z"
+        )
+        self.seed_night(payload)
+        text = self.assert_sleep_view()
+        self.assertRegex(text, r"(?m)^Time until wake: 8h00$")
+        self.assertNotIn("Time until target:", text)
+        self.assertEqual(self.run_prompt(), "8h00 until planned wake\n")
+
+    def test_target_cannot_substitute_for_stale_disabled_or_unscheduled_plan(self):
+        for case in ("stale disabled", "none", "unknown", "nap"):
+            with self.subTest(plan=case):
+                payload = self.disabled_target()
+                plan = payload["alarm"]["planned"]
+                if case == "stale disabled":
+                    plan.update(observed_at="2026-12-22T02:59:00Z", expires_at=NIGHT)
+                elif case == "unknown":
+                    plan.update(state=case, observed_at=None, expires_at=None)
+                elif case == "nap":
+                    plan.update(state="scheduled", kind="nap", wake_at=WAKE)
+                else:
+                    plan["state"] = case
+                self.seed_night(payload)
+                self.assertNotIn("Time until target:", self.assert_sleep_view())
+                self.assertEqual(self.run_prompt(), "")
+
+    def test_invalid_target_does_not_invalidate_ordinary_snapshot(self):
+        for case, invalid in (
+            ("wrong shape", [WAKE]),
+            ("missing skip flag", {}),
+            ("nonboolean skip flag", {"skip_verified": 1}),
+            ("invalid deadline type", {"deadline_at": 1}),
+            ("invalid timestamp", {"wake_at": "2026-02-30T10:30:00Z"}),
+            ("future observation", {"observed_at": "2026-12-22T03:00:01Z"}),
+            ("overlong lifetime", {"expires_at": "2026-12-22T03:03:01Z"}),
+            (
+                "expired at read",
+                {"observed_at": "2026-12-22T02:59:00Z", "expires_at": NIGHT},
+            ),
+            ("wake already reached", {"wake_at": NIGHT}),
+        ):
+            with self.subTest(target=case):
+                payload = self.disabled_target()
+                alarm = payload["alarm"]
+                if case == "missing skip flag":
+                    del alarm["wake_target"]["skip_verified"]
+                elif isinstance(invalid, dict):
+                    alarm["wake_target"].update(invalid)
+                else:
+                    alarm["wake_target"] = invalid
+                raw = self.seed_night(payload)
+                self.assertNotIn("Time until target:", self.assert_sleep_view())
+                self.assertEqual(self.run_prompt(), "")
+                status, detail, stderr = self.invoke()
+                self.assertEqual((status, stderr), (0, ""))
+                self.assertIn("Planned alarm: disabled", detail)
+                self.assertNotIn("Wake target", detail)
+                self.assertEqual(
+                    self.invoke("--json", binary_stdout=True), (0, raw, "")
+                )
+
     def test_missing_and_expired_root_are_errors_only_for_explicit_view(self):
         for case in ("missing", "stale"):
             with self.subTest(case=case):
@@ -250,8 +361,12 @@ class SleepCliTests(IsolatedCacheCase):
                 self.seed_night(payload)
                 self.assertEqual(self.run_prompt(), expected)
 
-    def test_prompt_requires_fresh_complete_timeline_evidence(self):
-        for case in ("partial", "unavailable", "stale"):
+    def test_prompt_allows_fresh_partial_but_not_unavailable_or_stale_timeline(self):
+        for case, expected in (
+            ("partial", "7h30 until planned wake\n"),
+            ("unavailable", ""),
+            ("stale", ""),
+        ):
             with self.subTest(case=case):
                 payload = self.night()
                 timeline = payload["timeline"]
@@ -266,7 +381,7 @@ class SleepCliTests(IsolatedCacheCase):
                     timeline["availability"] = case
                 self.seed_night(payload)
                 self.assertIn("Time until wake:", self.assert_sleep_view())
-                self.assertEqual(self.run_prompt(), "")
+                self.assertEqual(self.run_prompt(), expected)
 
     def test_prompt_preserves_schedule_priority_and_never_wakes_over_active_event(self):
         for now, expected in (
@@ -277,6 +392,7 @@ class SleepCliTests(IsolatedCacheCase):
         ):
             with self.subTest(now=now):
                 payload = self.night(now)
+                payload["timeline"]["availability"] = "partial"
                 shift = json.loads(WORK)["timeline"]["commitments"][0]
                 shift.update(
                     prep_at="2026-12-22T03:15:00Z",

@@ -407,6 +407,37 @@ class Snapshot:
             return "stale"
         return self.data["alarm"][branch]["state"]
 
+    def disabled_wake_target(self, now):
+        """Return (wake instant, skip verified) for usable alarm-off evidence."""
+        if self.alarm_evidence_state("planned", now) != "disabled":
+            return None
+        target = self.data["alarm"].get("wake_target")
+        if not isinstance(target, dict) or (
+            "deadline_at" not in target
+            or target["deadline_at"] is not None
+            or type(target.get("skip_verified")) is not bool
+        ):
+            return None
+
+        # This additive field is optional evidence, not part of envelope
+        # validation. Reuse the wire schema's exact UTC timestamp checks.
+        definitions = _schema()["$defs"]
+        timestamps = [
+            target.get(key) for key in ("observed_at", "expires_at", "wake_at")
+        ]
+        if not all(
+            _matches(value, definitions["timestamp"], definitions)
+            for value in timestamps
+        ):
+            return None
+        observed, expires, wake = map(_instant, timestamps)
+        instant = _read_time(now)
+        if not (observed <= self.assembly < expires and observed <= instant < expires):
+            return None
+        if expires > (observed[0] + TTL, observed[1]) or wake <= instant:
+            return None
+        return wake, target["skip_verified"]
+
     def _effective_alarm_state(self, branch, now):
         state = self.alarm_evidence_state(branch, now)
         return "unknown" if state == "stale" else state

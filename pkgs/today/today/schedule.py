@@ -85,15 +85,22 @@ def _select_wake(snapshot, now, instant):
 
 
 def _wake_prompt(snapshot, now, instant):
-    if snapshot.timeline_state(now) != "available":
+    if snapshot.timeline_state(now) not in ("available", "partial"):
         return ""
     hour = snapshot.local_datetime(instant).hour
     if 4 <= hour < 22:
         return ""
     wake, _ = _select_wake(snapshot, now, instant)
-    if wake is None or wake > (instant[0] + 12 * 3600, instant[1]):
+    description = "planned wake"
+    if wake is None:
+        target = snapshot.disabled_wake_target(now)
+        if target is None or not target[1]:
+            return ""
+        wake, _ = target
+        description = "target (alarm off)"
+    if wake > (instant[0] + 12 * 3600, instant[1]):
         return ""
-    return f"{_duration(_minutes_between(instant, wake))} until planned wake"
+    return f"{_duration(_minutes_between(instant, wake))} until {description}"
 
 
 def render_prompt(snapshot, now):
@@ -112,17 +119,26 @@ def render_prompt(snapshot, now):
 def render_sleep(snapshot, now, goal_minutes):
     instant = _read_time(now)
     wake, explanation = _select_wake(snapshot, now, instant)
+    disabled_target = None
     if wake is None:
-        return f"Sleep planning unavailable: {explanation}."
-
-    plan = snapshot.data["alarm"]["planned"]
-    lines = [
-        f"Planned wake: {snapshot.local_time(plan['wake_at'])}",
-        f"Time until wake: {_duration(_minutes_between(instant, wake))}",
-    ]
-    deadline = plan["deadline_at"]
-    if deadline is not None and _instant(deadline) > wake:
-        lines.append(f"Final deadline: {snapshot.local_time(deadline)}")
+        disabled_target = snapshot.disabled_wake_target(now)
+        if disabled_target is None:
+            return f"Sleep planning unavailable: {explanation}."
+        wake, _ = disabled_target
+        wire_target = snapshot.data["alarm"]["wake_target"]["wake_at"]
+        lines = [
+            f"Wake target (alarm disabled): {snapshot.local_time(wire_target)}",
+            f"Time until target: {_duration(_minutes_between(instant, wake))}",
+        ]
+    else:
+        plan = snapshot.data["alarm"]["planned"]
+        lines = [
+            f"Planned wake: {snapshot.local_time(plan['wake_at'])}",
+            f"Time until wake: {_duration(_minutes_between(instant, wake))}",
+        ]
+        deadline = plan["deadline_at"]
+        if deadline is not None and _instant(deadline) > wake:
+            lines.append(f"Final deadline: {snapshot.local_time(deadline)}")
     if goal_minutes is not None:
         lines.append(f"Time-in-bed goal: {_duration(goal_minutes)}")
         bedtime = (wake[0] - goal_minutes * 60, wake[1])
@@ -133,9 +149,15 @@ def render_sleep(snapshot, now, goal_minutes):
         else:
             qualifier = " (already past)" if bedtime < instant else ""
             lines.append(f"Bedtime target: {target}{qualifier}")
-    if snapshot.phone_state(now) == "mismatch":
-        lines.append("Warning: the phone acknowledgment differs from the planned wake.")
-    lines.append("A schedule is not confirmation that an alarm will ring.")
+    if disabled_target is not None:
+        if not disabled_target[1]:
+            lines.append("Warning: skip status is unverified.")
+    else:
+        if snapshot.phone_state(now) == "mismatch":
+            lines.append(
+                "Warning: the phone acknowledgment differs from the planned wake."
+            )
+        lines.append("A schedule is not confirmation that an alarm will ring.")
     return "\n".join(lines)
 
 
