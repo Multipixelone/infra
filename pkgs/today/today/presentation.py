@@ -1,4 +1,4 @@
-"""Human-readable detail without interpreting missing timeline or alarm evidence."""
+"""Human-readable detail without inferring missing evidence."""
 
 
 def _label(value, *, limit=120):
@@ -37,6 +37,37 @@ def _timeline_lines(snapshot, now):
                 yield f"  Leave: {snapshot.local_time(item['leave_at'])}"
 
 
+def _weather_lines(snapshot, now):
+    from .snapshot import _instant
+    from .weather import weather_windows
+
+    windows = weather_windows(snapshot, now)
+    if not windows:
+        return
+    labels = {
+        item["id"]: item["label"] for item in snapshot.data["timeline"]["commitments"]
+    }
+    lines = []
+    for window in windows:
+        label = _label(labels[window["commitment_id"]])
+        try:
+            departure = snapshot.format_local_instant(_instant(window["start_at"]))
+        except OverflowError:
+            # Don't present a UTC fallback as a local departure.
+            continue
+        chance = window["max_precipitation_probability_pct"]
+        feels_like = window["min_apparent_temperature_f"]
+        reasons = {
+            "raincoat": f"raincoat — {chance}% precipitation chance (hourly peak)",
+            "layers": f"layers — feels like {feels_like}°F (hourly low)",
+        }
+        detail = "; ".join(reasons[code] for code in window["advice"])
+        lines.append(f"  Leave {departure} · {label}: {detail}")
+    if lines:
+        yield "NYC commute forecast · Open-Meteo"
+        yield from lines
+
+
 def _alarm_lines(snapshot, now):
     alarm = snapshot.data["alarm"]
     plan_state = snapshot.alarm_evidence_state("planned", now)
@@ -67,6 +98,7 @@ def render_detail(snapshot, now):
             f"Today ({zone})",
             f"Waking day: {start} to {end}",
             *_timeline_lines(snapshot, now),
+            *_weather_lines(snapshot, now),
             *_alarm_lines(snapshot, now),
         )
     )

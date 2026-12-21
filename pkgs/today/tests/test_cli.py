@@ -6,6 +6,28 @@ from unittest.mock import patch
 from today_test_support import ASSEMBLY, EXPIRY, WORK, IsolatedCacheCase, read_fixture
 
 
+def commute_forecast():
+    # Synthetic before-work trip from the optional weather advice contract.
+    return {
+        "version": 1,
+        "source": "open_meteo",
+        "location_scope": "nyc",
+        "observed_at": "2026-12-21T16:41:30Z",
+        "expires_at": "2026-12-21T17:11:30Z",
+        "windows": [
+            {
+                "commitment_id": "fixture-c01",
+                "kind": "outbound",
+                "start_at": "2026-12-21T22:12:00Z",
+                "end_at": "2026-12-21T23:00:00Z",
+                "max_precipitation_probability_pct": 70,
+                "min_apparent_temperature_f": 38,
+                "advice": ["raincoat", "layers"],
+            }
+        ],
+    }
+
+
 class LocalCliTests(IsolatedCacheCase):
     def setUp(self):
         super().setUp()
@@ -22,10 +44,15 @@ class LocalCliTests(IsolatedCacheCase):
         # At 16:43 the timeline has expired, but the root and playback have not.
         # Preserve extension fields, formatting and final-newline absence, even
         # when the CLI is writing to a process stream with an ASCII text layer.
+        forecast = json.dumps(commute_forecast())
         raw = (
             read_fixture("valid/phone-mismatch.json")
             .rstrip()
-            .replace(b"{\n", '{\n  "extension": "café",\n'.encode(), 1)
+            .replace(
+                b"{\n",
+                f'{{\n  "weather_advice": {forecast},\n  "extension": "café",\n'.encode(),
+                1,
+            )
         )
         self.seed_cache(raw)
         self.clock.set("2026-12-21T16:43:00Z")
@@ -94,6 +121,164 @@ class LocalCliTests(IsolatedCacheCase):
             )
         )
         self.assertIn("Playback: unknown", text.splitlines())
+
+    def test_detail_shows_provider_weather_for_the_known_trip_even_if_partial(self):
+        for availability, compact in (
+            ("available", "4h48 · prep 16:30\n"),
+            ("partial", ""),
+        ):
+            with self.subTest(availability=availability):
+                fixture = "before-work" if availability == "available" else "partial"
+                payload = json.loads(read_fixture(f"valid/{fixture}.json"))
+                forecast = payload["weather_advice"] = commute_forecast()
+                # Forecast cache lifetime is separate from the schedule TTL.
+                forecast.update(
+                    observed_at="2026-12-21T16:15:30Z",
+                    expires_at="2026-12-21T16:45:30Z",
+                )
+                self.seed_cache(json.dumps(payload).encode())
+                text = self.read_detail()
+                self.assertIn(f"Timeline: {availability}", text)
+                self.assertEqual(text.count("NYC commute forecast"), 1, text)
+                section = text.split("NYC commute forecast", 1)[1].split(
+                    "\nPlanned alarm:", 1
+                )[0]
+                self.assertEqual(section.count("Leave "), 1, section)
+                departure = section.split("Leave ", 1)[1]
+                for part in (
+                    "17:12",
+                    "Sample shift",
+                    "raincoat",
+                    "70% precipitation chance",
+                    "layers",
+                    "feels like 38°F",
+                ):
+                    self.assertIn(part, departure)
+                self.assertLess(departure.index("raincoat"), departure.index("layers"))
+                self.assertEqual(self.invoke("--compact"), (0, compact, ""))
+
+    def test_detail_omits_bad_weather_without_rejecting_schedule_or_alarm(self):
+        cases = (
+            ("absent", None, None, None),
+            ("wrong shape", "forecast", "windows", None),
+            (
+                "malformed observation",
+                "forecast",
+                "observed_at",
+                "2026-12-21T16:41:61Z",
+            ),
+            (
+                "forecast exceeds 30 minutes",
+                "forecast",
+                "expires_at",
+                "2026-12-21T17:11:31Z",
+            ),
+            (
+                "forecast newer than source but not read",
+                "forecast",
+                "observed_at",
+                "2026-12-21T16:42:01Z",
+            ),
+            (
+                "JSON boolean is not a probability",
+                "window",
+                "max_precipitation_probability_pct",
+                True,
+            ),
+            ("unknown advice code", "window", "advice", ["umbrella"]),
+            ("return journey", "window", "kind", "return"),
+            ("departure rescheduled", "trip", "leave_at", "2026-12-21T22:20:00Z"),
+            (
+                "equal instant but different arrival string",
+                "trip",
+                "start_at",
+                "2026-12-21T23:00:00.000Z",
+            ),
+        )
+        self.clock.set("2026-12-21T16:42:02Z")
+        for reason, target, key, value in cases:
+            with self.subTest(reason=reason):
+                payload = json.loads(read_fixture("valid/alarm-evidence.json"))
+                if target is not None:
+                    forecast = payload["weather_advice"] = commute_forecast()
+                    fields = {
+                        "forecast": forecast,
+                        "window": forecast["windows"][0],
+                        "trip": payload["timeline"]["commitments"][0],
+                    }
+                    fields[target][key] = value
+                self.seed_cache(json.dumps(payload).encode())
+                text = self.read_detail()
+                self.assertNotIn("NYC commute forecast", text)
+                self.assertIn("Timeline: available", text)
+                self.assertIn("4h47 · prep 16:30", text)
+                self.assertIn("Phone alarm: confirmed", text)
+                self.assertIn("Playback: running", text)
+
+    def test_forecast_and_schedule_expire_independently_at_read_time(self):
+        cutoff = "2026-12-21T16:43:00Z"
+        for branch in ("weather_advice", "timeline", "root"):
+            with self.subTest(branch=branch):
+                payload = json.loads(WORK)
+                payload["weather_advice"] = commute_forecast()
+                evidence = payload if branch == "root" else payload[branch]
+                evidence["expires_at"] = cutoff
+                self.seed_cache(json.dumps(payload).encode())
+                self.clock.set(ASSEMBLY)
+                self.assertIn("NYC commute forecast", self.read_detail())
+
+                self.clock.set(cutoff)
+                if branch == "root":
+                    status, stdout, stderr = self.invoke()
+                    self.assertNotEqual(status, 0)
+                    self.assertEqual(stdout, "")
+                    self.assertIn("stale", stderr)
+                    self.assertEqual(self.compact(), "")
+                else:
+                    text = self.read_detail()
+                    self.assertNotIn("NYC commute forecast", text)
+                    if branch == "weather_advice":
+                        self.assertIn("Timeline: available", text)
+                        self.assertIn("4h47 · prep 16:30", text)
+                    else:
+                        self.assertIn("Timeline: stale", text)
+
+    def test_weather_ends_at_arrival_not_departure_or_end_of_commitment(self):
+        payload = json.loads(WORK)
+        for evidence in (payload, payload["timeline"]):
+            evidence.update(
+                observed_at="2026-12-21T22:59:00Z", expires_at="2026-12-21T23:02:00Z"
+            )
+        forecast = payload["weather_advice"] = commute_forecast()
+        forecast.update(
+            observed_at="2026-12-21T22:50:00Z", expires_at="2026-12-21T23:20:00Z"
+        )
+        self.seed_cache(json.dumps(payload).encode())
+        self.clock.set("2026-12-21T22:59:59Z")
+        self.assertIn("NYC commute forecast", self.read_detail())
+        self.clock.set("2026-12-21T23:00:00Z")
+        text = self.read_detail()
+        self.assertNotIn("NYC commute forecast", text)
+        self.assertIn("Sample shift", text)
+
+    def test_detail_does_not_infer_advice_or_an_all_clear(self):
+        payload = json.loads(WORK)
+        forecast = payload["weather_advice"] = commute_forecast()
+        # Provider policy can differ from both defaults: show the supplied
+        # layers code at 60°F, but don't add a raincoat for the wet reading.
+        window = forecast["windows"][0]
+        window.update(advice=["layers"], min_apparent_temperature_f=60)
+        self.seed_cache(json.dumps(payload).encode())
+        text = self.read_detail()
+        self.assertIn("feels like 60°F", text)
+        self.assertNotIn("raincoat", text)
+        self.assertNotIn("precipitation chance", text)
+
+        window.update(advice=[], min_apparent_temperature_f=38)
+        self.seed_cache(json.dumps(payload).encode())
+        text = self.read_detail()
+        self.assertNotIn("NYC commute forecast", text)
+        self.assertNotIn("all clear", text.lower())
 
     def test_detail_uses_already_published_alarm_evidence_at_each_deadline(self):
         self.seed_cache(read_fixture("valid/phone-mismatch.json"))
