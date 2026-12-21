@@ -1,4 +1,4 @@
-"""Explicit sleep estimates and the offline Fish wake fallback."""
+"""Explicit sleep estimates and offline terminal wake cues."""
 
 import json
 from datetime import timedelta
@@ -27,6 +27,12 @@ class SleepCliTests(IsolatedCacheCase):
     def run_prompt(self):
         with patch.object(cli, "prompt", partial(today.prompt, clock=self.clock)):
             status, stdout, stderr = self.invoke("--prompt")
+        self.assertEqual((status, stderr), (0, ""))
+        return stdout
+
+    def run_progress(self):
+        with patch.object(cli, "progress", partial(today.progress, clock=self.clock)):
+            status, stdout, stderr = self.invoke("--progress")
         self.assertEqual((status, stderr), (0, ""))
         return stdout
 
@@ -102,6 +108,8 @@ class SleepCliTests(IsolatedCacheCase):
         )
 
         self.assertEqual(self.run_prompt(), "7h30 until planned wake\n")
+        # Local clock shows 07:00 after the DST jump, not the 07:30 deadline.
+        self.assertEqual(self.run_progress(), "Wake 07:00 · 7h30 left · 7h00 in 30m\n")
         self.assertEqual(self.cache_file.read_bytes(), raw)
         after = self.cache_file.stat()
         self.assertEqual(
@@ -140,10 +148,12 @@ class SleepCliTests(IsolatedCacheCase):
         self.clock.set("2026-12-22T03:00:59Z")
         self.assertRegex(self.assert_sleep_view(), r"(?m)^Time until wake: 0m$")
         self.assertEqual(self.run_prompt(), "0m until planned wake\n")
+        self.assertEqual(self.run_progress(), "Wake 22:01 · 0m left\n")
 
         self.clock.set(wake)
         self.assertNotIn("Time until wake:", self.assert_sleep_view())
         self.assertEqual(self.run_prompt(), "")
+        self.assertEqual(self.run_progress(), "")
 
     def test_fresh_phone_mismatch_warns_but_does_not_replace_wake(self):
         payload = self.night()
@@ -199,6 +209,7 @@ class SleepCliTests(IsolatedCacheCase):
                 self.assertNotIn("Time until wake:", text)
                 self.assertNotIn("Bedtime target:", text)
                 self.assertEqual(self.run_prompt(), "")
+                self.assertEqual(self.run_progress(), "")
 
     def test_disabled_target_is_labeled_and_skip_controls_prompt(self):
         for verified in (True, False):
@@ -233,6 +244,8 @@ class SleepCliTests(IsolatedCacheCase):
                     self.assertRegex(text, r"(?im)^warning:.*(?:skip|unverified)")
                 expected = "7h30 until target (alarm off)\n" if verified else ""
                 self.assertEqual(self.run_prompt(), expected)
+                cue = "Target 05:30 (alarm off) · 7h30 left\n" if verified else ""
+                self.assertEqual(self.run_progress(), cue)
                 self.assertEqual(self.invoke("--compact"), (0, "", ""))
 
     def test_enabled_wake_wins_over_a_valid_but_different_target(self):
@@ -338,19 +351,38 @@ class SleepCliTests(IsolatedCacheCase):
                 self.assertEqual((status, stdout), (2, ""))
                 self.assertTrue(stderr.strip())
 
-    def test_prompt_enforces_snapshot_local_hours_and_elapsed_horizon(self):
-        for now, wake, day, expected in (
-            ("2026-12-22T02:59:59Z", WAKE, None, ""),  # 21:59:59 local.
-            (NIGHT, WAKE, None, "7h30 until planned wake\n"),  # 22:00 local.
-            ("2026-12-22T08:59:59Z", WAKE, None, "1h30 until planned wake\n"),
+    def test_terminal_cues_enforce_snapshot_local_hours_and_elapsed_horizon(self):
+        for now, wake, day, prompt, progress in (
+            ("2026-12-22T02:59:59Z", WAKE, None, "", ""),  # 21:59:59 local.
+            (
+                NIGHT,
+                WAKE,
+                None,
+                "7h30 until planned wake\n",
+                "Wake 05:30 · 7h30 left · 7h00 in 30m\n",
+            ),  # 22:00 local.
+            (
+                "2026-12-22T08:59:59Z",
+                WAKE,
+                None,
+                "1h30 until planned wake\n",
+                "Wake 05:30 · 1h30 left · 1h00 in 30m\n",
+            ),
             (
                 "2026-12-22T09:00:00Z",
                 WAKE,
                 ("2026-12-22T09:00:00Z", "2026-12-23T09:00:00Z"),
+                "",
                 "",  # 04:00 local with a fresh new waking-day envelope.
             ),
-            (NIGHT, "2026-12-22T15:00:00Z", None, "12h00 until planned wake\n"),
-            (NIGHT, "2026-12-22T15:00:01Z", None, ""),  # Do not floor before gating.
+            (
+                NIGHT,
+                "2026-12-22T15:00:00Z",
+                None,
+                "12h00 until planned wake\n",
+                "Wake 10:00 · 12h00 left · 11h30 in 30m\n",
+            ),
+            (NIGHT, "2026-12-22T15:00:01Z", None, "", ""),  # Don't floor before gating.
         ):
             with self.subTest(now=now, wake=wake):
                 payload = self.night(now, wake=wake, day=day)
@@ -359,9 +391,25 @@ class SleepCliTests(IsolatedCacheCase):
                     payload["expires_at"], payload["waking_day"]["end"]
                 )
                 self.seed_night(payload)
-                self.assertEqual(self.run_prompt(), expected)
+                self.assertEqual(self.run_prompt(), prompt)
+                self.assertEqual(self.run_progress(), progress)
 
-    def test_prompt_allows_fresh_partial_but_not_unavailable_or_stale_timeline(self):
+    def test_progress_shows_thirty_minute_comparison_only_with_a_minute_left(self):
+        for wake, expected in (
+            ("2026-12-22T03:30:59Z", "Wake 22:30 · 30m left\n"),
+            ("2026-12-22T03:31:00Z", "Wake 22:31 · 31m left · 1m in 30m\n"),
+        ):
+            with self.subTest(wake=wake):
+                self.seed_night(self.night(wake=wake))
+                self.assertEqual(self.run_progress(), expected)
+
+    def test_progress_does_not_substitute_future_deadline_at_wake(self):
+        payload = self.night(wake=NIGHT)
+        payload["alarm"]["planned"]["deadline_at"] = WAKE
+        self.seed_night(payload)
+        self.assertEqual(self.run_progress(), "")
+
+    def test_terminal_cues_allow_partial_but_not_unavailable_or_stale(self):
         for case, expected in (
             ("partial", "7h30 until planned wake\n"),
             ("unavailable", ""),
@@ -382,13 +430,24 @@ class SleepCliTests(IsolatedCacheCase):
                 self.seed_night(payload)
                 self.assertIn("Time until wake:", self.assert_sleep_view())
                 self.assertEqual(self.run_prompt(), expected)
+                cue = (
+                    "Wake 05:30 · 7h30 left · 7h00 in 30m\n"
+                    if case == "partial"
+                    else ""
+                )
+                self.assertEqual(self.run_progress(), cue)
 
-    def test_prompt_preserves_schedule_priority_and_never_wakes_over_active_event(self):
-        for now, expected in (
-            (NIGHT, "15m until prep\n"),
-            ("2026-12-22T03:15:00Z", "15m until leave\n"),
-            ("2026-12-22T03:30:00Z", "15m until start\n"),
-            ("2026-12-22T03:45:00Z", ""),
+    def test_terminal_cues_preserve_schedule_priority_until_exact_shift_end(self):
+        for now, prompt, progress in (
+            (NIGHT, "15m until prep\n", ""),
+            ("2026-12-22T03:15:00Z", "15m until leave\n", "Getting ready"),
+            ("2026-12-22T03:30:00Z", "15m until start\n", "Commute"),
+            ("2026-12-22T03:45:00Z", "", "Sample shift"),
+            (
+                "2026-12-22T05:00:00Z",
+                "5h30 until planned wake\n",
+                "Wake 05:30 · 5h30 left · 5h00 in 30m\n",
+            ),
         ):
             with self.subTest(now=now):
                 payload = self.night(now)
@@ -402,4 +461,23 @@ class SleepCliTests(IsolatedCacheCase):
                 )
                 payload["timeline"]["commitments"] = [shift]
                 self.seed_night(payload)
-                self.assertEqual(self.run_prompt(), expected)
+                self.assertEqual(self.run_prompt(), prompt)
+                line = self.run_progress()
+                if progress in ("Getting ready", "Commute", "Sample shift"):
+                    self.assertTrue(line.startswith(f"{progress} "), line)
+                    remaining = "1h15" if progress == "Sample shift" else "15m"
+                    self.assertTrue(line.endswith(f" {remaining} left\n"), line)
+                    self.assertIn("░", line)
+                else:
+                    self.assertEqual(line, progress)
+
+    def test_progress_waits_for_future_commitment_with_unknown_prep(self):
+        payload = self.night()
+        unknown = json.loads(read_fixture("valid/partial.json"))["timeline"][
+            "commitments"
+        ][0]
+        unknown.update(start_at="2026-12-22T04:00:00Z", end_at="2026-12-22T04:30:00Z")
+        payload["timeline"].update(availability="partial", commitments=[unknown])
+        self.seed_night(payload)
+        self.assertEqual(self.run_prompt(), "7h30 until planned wake\n")
+        self.assertEqual(self.run_progress(), "")

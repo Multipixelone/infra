@@ -84,22 +84,30 @@ def _select_wake(snapshot, now, instant):
     return wake, None
 
 
-def _wake_prompt(snapshot, now, instant):
+def _passive_wake(snapshot, now, instant):
     if snapshot.timeline_state(now) not in ("available", "partial"):
-        return ""
+        return None
     hour = snapshot.local_datetime(instant).hour
     if 4 <= hour < 22:
-        return ""
+        return None
     wake, _ = _select_wake(snapshot, now, instant)
-    description = "planned wake"
-    if wake is None:
+    alarm_off = wake is None
+    if alarm_off:
         target = snapshot.disabled_wake_target(now)
         if target is None or not target[1]:
-            return ""
+            return None
         wake, _ = target
-        description = "target (alarm off)"
     if wake > (instant[0] + 12 * 3600, instant[1]):
+        return None
+    return wake, alarm_off
+
+
+def _wake_prompt(snapshot, now, instant):
+    cue = _passive_wake(snapshot, now, instant)
+    if cue is None:
         return ""
+    wake, alarm_off = cue
+    description = "target (alarm off)" if alarm_off else "planned wake"
     return f"{_duration(_minutes_between(instant, wake))} until {description}"
 
 
@@ -167,11 +175,30 @@ def _elapsed(start, end):
     return end[0] - start[0] + float(f"0.{end[1]}") - float(f"0.{start[1]}")
 
 
+def _wake_progress(snapshot, now, instant):
+    cue = _passive_wake(snapshot, now, instant)
+    if cue is None or any(
+        _instant(item["end_at"]) > instant
+        for item in snapshot.data["timeline"]["commitments"]
+    ):
+        return ""
+    wake, alarm_off = cue
+    local = snapshot.local_datetime(wake)
+    clock = f"{local.hour:02}:{local.minute:02}"
+    remaining = _minutes_between(instant, wake)
+    if alarm_off:
+        return f"Target {clock} (alarm off) · {_duration(remaining)} left"
+    text = f"Wake {clock} · {_duration(remaining)} left"
+    if remaining >= 31:
+        text += f" · {_duration(remaining - 30)} in 30m"
+    return text
+
+
 def render_progress(snapshot, now):
     active, _ = _select(snapshot, now)
-    if active is None:
-        return ""
     instant = _read_time(now)
+    if active is None:
+        return _wake_progress(snapshot, now, instant)
     span = _elapsed(active.start, active.end)
     filled = int(_BAR_WIDTH * _elapsed(active.start, instant) / span) if span > 0 else 0
     filled = max(0, min(filled, _BAR_WIDTH - 1))
