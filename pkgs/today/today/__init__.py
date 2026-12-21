@@ -14,6 +14,8 @@ __all__ = [
     "compact",
     "detail",
     "json_snapshot",
+    "progress",
+    "prompt",
     "read_snapshot",
     "refresh",
 ]
@@ -49,6 +51,26 @@ def _read_current(cache_home, clock):
     if not snapshot.fresh(now):
         raise TodayError("cached snapshot is stale")
     return snapshot, now
+
+
+def prompt(*, cache_home=None, clock=_utc_now):
+    """Return a countdown to the next known milestone, or an empty string."""
+    from .schedule import render_prompt
+
+    try:
+        return render_prompt(*_read_current(cache_home, clock))
+    except TodayError:
+        return ""
+
+
+def progress(*, cache_home=None, clock=_utc_now):
+    """Return one line for the active activity, or an empty string."""
+    from .schedule import render_progress
+
+    try:
+        return render_progress(*_read_current(cache_home, clock))
+    except TodayError:
+        return ""
 
 
 def detail(*, cache_home=None, clock=_utc_now):

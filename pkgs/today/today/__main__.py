@@ -1,8 +1,11 @@
 import sys
 
-from . import TodayError, compact, detail, json_snapshot, refresh
+from . import TodayError, compact, detail, json_snapshot, progress, prompt, refresh
 
-_USAGE = "usage: today [--json | --compact] | today refresh [--socket PATH]"
+_USAGE = (
+    "usage: today [--json | --compact | --prompt | --progress]"
+    " | today refresh [--socket PATH]"
+)
 
 
 def _write_wire(raw):
@@ -22,8 +25,9 @@ def main(argv=None):
             print(detail())
         elif argv == ["--json"]:
             _write_wire(json_snapshot())
-        elif argv == ["--compact"]:
-            text = compact()
+        elif len(argv) == 1 and argv[0] in ("--compact", "--prompt", "--progress"):
+            views = {"--compact": compact, "--prompt": prompt, "--progress": progress}
+            text = views[argv[0]]()
             if text:
                 print(text)
         elif argv == ["refresh"] or (

@@ -41,31 +41,35 @@
       hasTodayConstructor = builtins.isFunction mkZellijToday;
       todayEnabled = hmArgs.config.programs.today.zellij.enable && hasTodayConstructor;
       zellijToday = mkZellijToday {
-        inherit pkgs today zjstatus;
+        inherit pkgs zjstatus;
         cacheHome = hmArgs.config.xdg.cacheHome;
+        # The pinned adapter calls only --compact. Translate that one call
+        # without exposing any other Today subcommand to the widget.
+        today = pkgs.writeShellScriptBin "today" ''
+          if [ "$#" -eq 1 ] && [ "$1" = --compact ]; then
+            exec ${hmArgs.lib.getExe today} --progress
+          fi
+          exit 2
+        '';
       };
       zjstatusPlugin = if todayEnabled then zellijToday.plugin else zjstatus;
       monocle = inputs.monocle.packages.${pkgs.stdenv.hostPlatform.system}.default;
       zsm = inputs.zsm.packages.${pkgs.stdenv.hostPlatform.system}.default;
-      zjstatus-hints = inputs.zjstatus-hints.packages.${pkgs.stdenv.hostPlatform.system}.default;
       room = inputs.room.packages.${pkgs.stdenv.hostPlatform.system}.default;
       inherit (hmArgs.config.lib.stylix) colors;
       zjstatus-conf = ''
         plugin location="zjstatus" {
             format_left   "{mode}{tabs} #[fg=#6C7086,italic]@{session} {notifications}"
             format_center ""
-            format_right  "{attention}{pipe_zjstatus_hints}${hmArgs.lib.optionalString todayEnabled "{today}"}#[fg=#${colors.base05},bold]"
+            format_right  "${hmArgs.lib.optionalString todayEnabled "{today}"}"
             format_space  ""
             format_hide_on_overlength "true"
             format_precedence "lrc"
-
-            attention_format "#[fg=#${colors.base0A},bold]Inbox {count} "
 
             notification_format_unread           "#[fg=#89B4FA,blink,bold]!#[fg=#89B4FA] {message} "
             notification_format_no_notifications "#[fg=#494d64,dim]"
             notification_show_interval           "7"
 
-            pipe_zjstatus_hints_format "#[bg=#cba6f7,fg=#1e1e2e,bold] {output} "
             ${hmArgs.lib.optionalString todayEnabled ''
               today_command "${zellijToday.adapter}/bin/zellij-today"
               today_format " {output} "
@@ -172,7 +176,7 @@
                     $zellij -s $s action list-panes -aj 2>/dev/null | ${pkgs.jq}/bin/jq -e --arg home ${hmArgs.config.home.homeDirectory} '
                       map(select(.is_plugin | not)) as $t
                       | ([.[].tab_id] | unique | length) == 1
-                        and all(.[] | select(.is_plugin); .plugin_url | IN("zjstatus", "zjstatus-hints"))
+                        and all(.[] | select(.is_plugin); .plugin_url == "zjstatus")
                         and ($t | length) == 1
                         and ($t[0] | .terminal_command == null
                           and (.command_state | type) == "object"
@@ -245,15 +249,6 @@
           show_startup_tips false
           plugins {
               zjstatus location="file://${zjstatusPlugin}/bin/zjstatus.wasm"
-              zjstatus-hints location="file://${zjstatus-hints}/bin/zjstatus-hints.wasm" {
-                max_length 0
-                overflow_str "..."
-                pipe_name "zjstatus_hints"
-                hide_in_base_mode false
-            }
-          }
-          load_plugins {
-            zjstatus-hints
           }
           keybinds {
             shared {

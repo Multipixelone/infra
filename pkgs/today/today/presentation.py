@@ -1,12 +1,14 @@
 """Human-readable detail without interpreting missing timeline or alarm evidence."""
 
 
-def _label(value):
+def _label(value, *, limit=120):
     if not value:
         return "Untitled commitment"
     # Replace line/terminal controls and Unicode format characters, including
     # bidi overrides. Never let a label supply a new output line.
-    text = "".join(char if char.isprintable() else " " for char in value[:120]).strip()
+    text = "".join(
+        char if char.isprintable() else " " for char in value[:limit]
+    ).strip()
     return text or "Untitled commitment"
 
 
