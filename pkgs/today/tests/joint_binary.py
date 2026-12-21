@@ -14,6 +14,7 @@ continue to use real monotonic time. Requires a preloadable Linux today runtime.
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 
 import commutecompass.today as producer
+from commutecompass.config import AlarmConfig
 from commutecompass.today import (
     AlarmEvidence,
     Commitment,
@@ -36,6 +38,7 @@ from commutecompass.today import (
     TodayServer,
     WakingDay,
 )
+from commutecompass.today.ha import observe_alarm
 from commutecompass.today.schema import document_validator
 
 at = datetime.fromisoformat
@@ -259,6 +262,49 @@ class PackagedTodayTests(unittest.TestCase):
             self.assertDiagnostic(self.refresh(old_socket))
             self.assertEqual(self.invoke("--json"), (0, partial.body, b""))
             self.assertCompact("")
+
+    def test_packaged_sleep_shows_legacy_wake_target_without_scheduling_alarm(self):
+        # The sleep fixtures start with built wire JSON; exercise the actual
+        # HA adapter so a missing next-alarm sensor cannot hide an off target.
+        self.clock.set(at("2026-12-22T03:00:00Z"))  # 22:00 EST
+        wake = "2026-12-22T10:30:00Z"  # 05:30 EST next morning
+        config = AlarmConfig(enabled=True, schedule_contract="legacy")
+        states = [
+            {"entity_id": config.enabled_entity, "state": "off"},
+            {"entity_id": config.wake_utc_entity, "state": wake},
+            {"entity_id": config.skipped_utc_entity, "state": "1970-01-01T00:00:00Z"},
+        ]
+        alarm = observe_alarm(
+            states,
+            config,
+            self.clock(),
+            read_started_at=at("2026-12-22T02:59:59Z"),
+        )
+        with TodayServer(self.socket, self.store):
+            published = self.publish(alarm=alarm)
+            self.assertEqual(self.refresh(), (0, b"", b""))
+
+        status, stdout, stderr = self.invoke("--sleep", "--goal-minutes", "480")
+        self.assertEqual((status, stderr), (0, b""), stdout)
+        text = stdout.decode("utf-8")
+        self.assertRegex(
+            text, r"(?m)^Wake target \(alarm disabled\):.*2026-12-22[ T]05:30"
+        )
+        self.assertIn("Time until target: 7h30", text.splitlines())
+        self.assertIn("Time-in-bed goal: 8h00", text.splitlines())
+        self.assertRegex(text, r"(?m)^Bedtime target:.*2026-12-21[ T]21:30")
+        self.assertNotIn("Planned wake:", text)
+        self.assertNotIn("Time until wake:", text)
+
+        result = self.invoke("--json")
+        self.assertEqual(result, (0, published.body, b""))
+        evidence = json.loads(result[1])["alarm"]
+        self.assertEqual(evidence["planned"]["state"], "disabled")
+        self.assertIsNone(evidence["planned"]["wake_at"])
+        self.assertEqual(evidence["wake_target"]["wake_at"], wake)
+        self.assertIs(evidence["wake_target"]["skip_verified"], True)
+        self.assertEqual(evidence["phone"]["state"], "unknown")
+        self.assertIsNone(evidence["phone"]["wake_at"])
 
     def test_packaged_detail_keeps_independent_alarm_evidence(self):
         # Wire fixtures test effective states but not typed evidence crossing
