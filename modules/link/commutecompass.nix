@@ -91,6 +91,15 @@ in
           in
           mergedConfig
           // {
+            today = (mergedConfig.today or { }) // {
+              # Allow up to six hours of prep, travel and buffers before an event.
+              # This widens the coverage query, not the actual prep schedule.
+              max_prep_lead_seconds = lib.listToAttrs (
+                map (calendar: lib.nameValuePair calendar.id (6 * 60 * 60)) (
+                  builtins.filter (calendar: calendar.enabled or true) mergedConfig.calendars
+                )
+              );
+            };
             alarm = mergedConfig.alarm // {
               # The canonical override must not conflict with a private legacy alias.
               window = removeAttrs mergedConfig.alarm.window [ "calendar_advance_minutes" ];
