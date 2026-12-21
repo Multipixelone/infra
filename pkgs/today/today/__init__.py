@@ -11,6 +11,7 @@ __all__ = [
     "SemanticError",
     "TodayError",
     "TransportError",
+    "briefing",
     "compact",
     "detail",
     "json_snapshot",
@@ -84,6 +85,13 @@ def sleep(*, cache_home=None, clock=_utc_now, goal_minutes=None):
         raise TodayError("goal minutes must be a whole number from 1 to 1440")
     snapshot, now = _read_current(cache_home, clock)
     return render_sleep(snapshot, now, goal_minutes)
+
+
+def briefing(*, cache_home=None, clock=_utc_now):
+    """Return a title-free briefing from a fresh cache, without fetching."""
+    from .morning import render_briefing
+
+    return render_briefing(*_read_current(cache_home, clock))
 
 
 def detail(*, cache_home=None, clock=_utc_now):

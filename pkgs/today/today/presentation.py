@@ -62,7 +62,8 @@ def _weather_lines(snapshot, now):
             "layers": f"layers — feels like {feels_like}°F (hourly low)",
         }
         detail = "; ".join(reasons[code] for code in window["advice"])
-        lines.append(f"  Leave {departure} · {label}: {detail}")
+        prefix = "Planned return" if window.get("kind") == "return" else "Leave"
+        lines.append(f"  {prefix} {departure} · {label}: {detail}")
     if lines:
         yield "NYC commute forecast · Open-Meteo"
         yield from lines

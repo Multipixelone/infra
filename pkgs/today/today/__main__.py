@@ -3,6 +3,7 @@ import sys
 
 from . import (
     TodayError,
+    briefing,
     compact,
     detail,
     json_snapshot,
@@ -14,6 +15,7 @@ from . import (
 
 _USAGE = (
     "usage: today [--json | --compact | --prompt | --progress]"
+    " | today --briefing [--speak]"
     " | today --sleep [--goal-minutes N] | today refresh [--socket PATH]"
 )
 
@@ -61,6 +63,14 @@ def main(argv=None):
             _print_view(detail())
         elif argv == ["--json"]:
             _write_wire(json_snapshot())
+        elif argv in (["--briefing"], ["--briefing", "--speak"]):
+            text = briefing()
+            if "--speak" in argv:
+                from .speech import speak
+
+                speak(text)
+            elif text:
+                print(text)
         elif argv[0] == "--sleep":
             try:
                 goal = _sleep_goal(argv[1:])

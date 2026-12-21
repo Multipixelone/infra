@@ -2,6 +2,14 @@
 
 `today` shows the schedule cached by the refresh worker. The display commands read that same local snapshot; none schedules or changes an alarm.
 
+## Briefing and Firefox
+
+`today --briefing` prints title-free timing and supplied NYC commute advice, including explicitly planned returns. A fresh cache with no relevant facts produces no output; an unusable cache returns an error. `today --briefing --speak` uses local eSpeak NG and PipeWire on Linux instead of printing. Home Manager's `programs.today.speech.enable` adds those tools. Neither command refreshes the cache.
+
+Link's `services.todayBriefing.wake.enable` is separately off by default. It requires a CommuteCompass revision with the wake dismissal hook. Only a new desktop dismissal of the commute wake window requests the user speech service, not a snooze, nap or delivery retry. If playback cleanup or volume and mute restoration fail, or the daemon restarted during the wake, it skips speech without blocking dismissal.
+
+`programs.today.firefoxNativeMessaging.enable` registers `is.finnrut.commonplace_today` on Link and Hylia for `commonplace-today@finnrut.is` only. It serves the configured local cache through `json_snapshot`, without a network request or vault access. Registration doesn't install the extension. Persistent Firefox installation requires a separately signed XPI.
+
 ## Sleep planning
 
 - `today --sleep` shows the time remaining until the first planned wake. A later final deadline, when available, is separate. Neither is confirmation that a device will ring.

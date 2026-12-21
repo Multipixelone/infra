@@ -1,8 +1,10 @@
 """Local CLI presentation and diagnostic wire output, at frozen read times."""
 
 import json
+from functools import partial
 from unittest.mock import patch
 
+import today
 from today_test_support import ASSEMBLY, EXPIRY, WORK, IsolatedCacheCase, read_fixture
 
 
@@ -26,6 +28,30 @@ def commute_forecast():
             }
         ],
     }
+
+
+def overnight_weather():
+    payload = json.loads(WORK)
+    payload["weather_advice"] = commute_forecast()
+    payload["return_weather_advice"] = {
+        **commute_forecast(),
+        "windows": [
+            {
+                "commitment_id": "fixture-c01",
+                "kind": "return",
+                "evidence": "explicit_plan",
+                "commitment_start_at": "2026-12-21T23:00:00Z",
+                "commitment_end_at": "2026-12-22T04:00:00Z",
+                # A separate plan, not a trip starting when the shift ends.
+                "start_at": "2026-12-22T05:15:00Z",
+                "end_at": "2026-12-22T06:00:00Z",
+                "max_precipitation_probability_pct": 70,
+                "min_apparent_temperature_f": 34,
+                "advice": ["layers"],
+            }
+        ],
+    }
+    return payload
 
 
 class LocalCliTests(IsolatedCacheCase):
@@ -279,6 +305,111 @@ class LocalCliTests(IsolatedCacheCase):
         text = self.read_detail()
         self.assertNotIn("NYC commute forecast", text)
         self.assertNotIn("all clear", text.lower())
+
+    def test_detail_labels_both_trips_before_leaving_and_keeps_wire_siblings_separate(
+        self,
+    ):
+        raw = json.dumps(overnight_weather()).encode()
+        self.seed_cache(raw)
+        text = self.read_detail()
+        self.assertIn("4h48 · prep 16:30", text)
+        heading, marker, forecast = text.partition(
+            "NYC commute forecast · Open-Meteo\n"
+        )
+        self.assertTrue(marker, heading)
+        outbound, returning = forecast.split("\nPlanned alarm:", 1)[0].splitlines()
+        self.assertIn("Leave 2026-12-21 17:12", outbound)
+        self.assertIn("raincoat", outbound)
+        self.assertIn("Planned return 2026-12-22 00:15", returning)
+        self.assertIn("layers", returning)
+        self.assertIn("feels like 34°F", returning)
+        self.assertNotIn("raincoat", returning)
+        self.assertEqual(self.invoke("--json", binary_stdout=True), (0, raw, ""))
+
+    def test_detail_preserves_the_valid_direction_despite_a_malformed_sibling(self):
+        for anchor, invalid in (
+            ("commitment_start_at", "2026-12-21T23:00:00.000Z"),
+            ("commitment_end_at", "2026-12-22T04:00:00.000Z"),
+            ("evidence", "estimated"),
+        ):
+            with self.subTest(anchor=anchor):
+                payload = overnight_weather()
+                payload["return_weather_advice"]["windows"][0][anchor] = invalid
+                self.seed_cache(json.dumps(payload).encode())
+                text = self.read_detail()
+                self.assertIn("4h48 · prep 16:30", text)
+                self.assertIn("NYC commute forecast", text)
+                self.assertIn("raincoat", text)
+                self.assertNotIn("Planned return", text)
+
+        payload = overnight_weather()
+        payload["weather_advice"]["windows"] = None
+        self.seed_cache(json.dumps(payload).encode())
+        text = self.read_detail()
+        self.assertIn("4h48 · prep 16:30", text)
+        self.assertIn("Planned return", text)
+        self.assertNotIn("raincoat", text)
+
+    def test_detail_does_not_apply_either_forecasts_deadline_to_its_sibling(self):
+        cutoff = "2026-12-21T16:43:00Z"
+        for branch, outbound, returning in (
+            ("weather_advice", False, True),
+            ("return_weather_advice", True, False),
+            ("timeline", False, False),
+        ):
+            with self.subTest(branch=branch):
+                payload = overnight_weather()
+                payload[branch]["expires_at"] = cutoff
+                self.seed_cache(json.dumps(payload).encode())
+                self.clock.set(ASSEMBLY)
+                pre_cutoff = self.read_detail()
+                self.assertIn("Planned return", pre_cutoff)
+                self.assertIn("raincoat", pre_cutoff)
+                self.clock.set(cutoff)
+                text = self.read_detail()
+                self.assertEqual("raincoat" in text, outbound, text)
+                self.assertEqual("Planned return" in text, returning, text)
+                state = "stale" if branch == "timeline" else "available"
+                self.assertIn(f"Timeline: {state}", text)
+
+    def test_only_return_survives_outbound_arrival_in_detail_and_cached_briefing(self):
+        payload = overnight_weather()
+        for source in (payload, payload["timeline"]):
+            source.update(
+                observed_at="2026-12-21T22:59:00Z", expires_at="2026-12-21T23:02:00Z"
+            )
+        for branch in ("weather_advice", "return_weather_advice"):
+            payload[branch].update(
+                observed_at="2026-12-21T22:50:00Z", expires_at="2026-12-21T23:20:00Z"
+            )
+        self.seed_cache(json.dumps(payload).encode())
+        self.clock.set("2026-12-21T23:00:00Z")
+        text = self.read_detail()
+        self.assertIn("Planned return 2026-12-22 00:15", text)
+        self.assertNotIn("raincoat", text)
+
+        # Use the real briefing reader and CLI with only the clock injected.
+        with patch(
+            "today.__main__.briefing", partial(today.briefing, clock=self.clock)
+        ):
+            status, briefing, stderr = self.invoke("--briefing")
+            self.assertEqual((status, stderr), (0, ""))
+            self.assertIn("NYC", briefing)
+            self.assertIn("Planned return", briefing)
+            self.assertIn("December 22, 12:15 AM", briefing)
+            self.assertIn("34 degrees Fahrenheit", briefing)
+            self.assertNotIn("Outbound", briefing)
+            self.assertNotIn("raincoat", briefing)
+            self.assertNotIn("Sample shift", briefing)
+
+            payload["return_weather_advice"]["windows"][0]["advice"] = []
+            self.seed_cache(json.dumps(payload).encode())
+            detail_without_advice = self.read_detail()
+            self.assertEqual(self.invoke("--briefing"), (0, "", ""))
+
+        del payload["return_weather_advice"]
+        self.seed_cache(json.dumps(payload).encode())
+        self.assertEqual(detail_without_advice, self.read_detail())
 
     def test_detail_uses_already_published_alarm_evidence_at_each_deadline(self):
         self.seed_cache(read_fixture("valid/phone-mismatch.json"))
