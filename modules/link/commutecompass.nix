@@ -93,6 +93,11 @@ in
           mergedConfig
           // {
             today = (mergedConfig.today or { }) // {
+              # Publish NYC conditions without changing the planner's departure buffer.
+              weather_advice = {
+                enabled = true;
+              }
+              // (mergedConfig.today.weather_advice or { });
               # Allow up to six hours of prep, travel and buffers before an event.
               # This widens the coverage query, not the actual prep schedule.
               max_prep_lead_seconds = lib.listToAttrs (
