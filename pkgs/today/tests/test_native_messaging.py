@@ -1,4 +1,4 @@
-"""Firefox native messaging over synthetic framed streams and a private temp cache."""
+"""Firefox native messaging over synthetic framed streams and temporary files."""
 
 import json
 import os
@@ -16,6 +16,9 @@ from today_test_support import ASSEMBLY, EXPIRY, WORK, IsolatedCacheCase
 EXTENSION_ID = "commonplace-today@finnrut.is"
 HEADER = struct.Struct("=I")
 REQUEST = b'{"version":1,"op":"read"}'
+BOOKMARKS_REQUEST = b'{"version":1,"op":"bookmarks"}'
+UNAVAILABLE = {"version": 1, "error": "unavailable"}
+BOOKMARK = {"name": "Atlas 東京", "url": "https://atlas.invalid/", "icon": "map"}
 
 
 def frame(body):
@@ -34,7 +37,12 @@ class OpenInput(BytesIO):
 class NativeMessagingTests(IsolatedCacheCase):
     def setUp(self):
         super().setUp()
-        self.args = [str(self.cache_home), str(self.root / "unused.json"), EXTENSION_ID]
+        self.manifest_file = self.root / "manifest.json"
+        self.bookmarks_file = self.root / "bookmarks.json"
+        # Firefox appends the manifest path and extension ID, independently of
+        # whether the launcher supplies a bookmarks file after the cache root.
+        self.args = [str(self.cache_home), str(self.manifest_file), EXTENSION_ID]
+        self.bookmarks_args = [self.args[0], str(self.bookmarks_file), *self.args[1:]]
         self.sockets = self.enterContext(
             patch("socket.socket", side_effect=AssertionError("host opened a socket"))
         )
@@ -77,6 +85,17 @@ class NativeMessagingTests(IsolatedCacheCase):
         )
         return json.loads(payload.decode("utf-8"))
 
+    def assert_bookmarks_reply(self, expected, args=None):
+        request = frame(BOOKMARKS_REQUEST)
+        with patch.object(today.cache, "directory") as cache_directory:
+            status, output, stderr, consumed = self.invoke_host(
+                request, self.bookmarks_args if args is None else args
+            )
+        self.assertEqual((status, stderr, consumed), (0, "", len(request)))
+        self.assertEqual(self.response(output), expected)
+        self.cache_read.assert_not_called()
+        cache_directory.assert_not_called()
+
     # --json tests the cache reader, not the host's framing, explicit cache
     # root or one-request policy. A second queued frame must stay unread.
     def test_returns_original_wire_text_in_one_frame_without_reading_again(self):
@@ -100,9 +119,11 @@ class NativeMessagingTests(IsolatedCacheCase):
     # before the host gets there. Reject without reading or sending any data.
     def test_rejects_other_extension_ids_and_invalid_launcher_arguments(self):
         for args in (
-            [*self.args[:2], "commonplace-today@elsewhere.invalid"],
+            [*self.args[:-1], "commonplace-today@elsewhere.invalid"],
+            [*self.bookmarks_args[:-1], "commonplace-today@elsewhere.invalid"],
             self.args[:2],
             ["relative-cache", *self.args[1:]],
+            [self.args[0], "relative-bookmarks.json", *self.args[1:]],
         ):
             with self.subTest(args=args):
                 status, output, stderr, consumed = self.invoke_host(
@@ -133,6 +154,109 @@ class NativeMessagingTests(IsolatedCacheCase):
                 self.assertNotEqual(status, 0)
                 self.assertEqual((output, stderr), (b"", ""))
         self.cache_read.assert_not_called()
+
+    # A bookmarks request must work with no schedule and must not substitute
+    # Firefox's manifest path for the fixed launcher path.
+    def test_serves_launcher_bookmarks_in_configured_order_with_unicode(self):
+        bookmarks = [
+            {
+                "name": "Zine café 🎵",
+                "url": "https://zine.invalid/",
+                "icon": "book",
+                "handle": "@édition",
+            },
+            BOOKMARK,
+        ]
+        self.bookmarks_file.write_text(
+            json.dumps(bookmarks, ensure_ascii=False), encoding="utf-8"
+        )
+        self.manifest_file.write_text("[]", encoding="utf-8")
+        self.assert_bookmarks_reply({"version": 1, "bookmarks": bookmarks})
+        self.assertFalse(self.cache_home.exists())
+
+    def test_omitted_bookmarks_config_is_unavailable_but_explicit_empty_list_is_not(
+        self,
+    ):
+        # A Home Manager null omits the launcher arg. Even a manifest path with
+        # valid bookmark-shaped contents must not be treated as that arg.
+        self.manifest_file.write_text(json.dumps([BOOKMARK]), encoding="utf-8")
+        self.assert_bookmarks_reply(UNAVAILABLE, self.args)
+        self.bookmarks_file.write_text("[]", encoding="utf-8")
+        self.assert_bookmarks_reply({"version": 1, "bookmarks": []})
+
+    def test_bookmarks_rejects_a_caller_selected_path_without_opening_it(self):
+        candidate = self.root / "other.json"
+        candidate.write_text(json.dumps([BOOKMARK]), encoding="utf-8")
+        request = frame(
+            json.dumps(
+                {"version": 1, "op": "bookmarks", "path": str(candidate)}
+            ).encode()
+        )
+        for args in (self.args, self.bookmarks_args):
+            with self.subTest(configured=args == self.bookmarks_args):
+                with patch("builtins.open", wraps=open) as opened:
+                    status, output, stderr, _ = self.invoke_host(request, args)
+                self.assertNotEqual(status, 0)
+                self.assertEqual((output, stderr), (b"", ""))
+                opened.assert_not_called()
+        self.cache_read.assert_not_called()
+
+    # Invalid input is unavailable, not an empty shelf, partial data or a
+    # traceback. Use valid JSON for size cases so parsing alone cannot reject it.
+    def test_missing_malformed_or_oversized_bookmark_file_is_unavailable(self):
+        self.assert_bookmarks_reply(UNAVAILABLE)
+        for reason, raw in {
+            "broken JSON": b'["test-only marker"',
+            "invalid UTF-8": b'["\xff"]',
+            "not a list": json.dumps(BOOKMARK).encode(),
+            "over 64 entries": json.dumps([BOOKMARK] * 65).encode(),
+            "over 64 KiB": b"[]".ljust(65_537),
+        }.items():
+            with self.subTest(reason=reason):
+                self.bookmarks_file.write_bytes(raw)
+                self.assert_bookmarks_reply(UNAVAILABLE)
+
+    def test_one_invalid_bookmark_makes_the_entire_list_unavailable(self):
+        for reason, bad_entry in {
+            "not an object": "invalid",
+            "missing required field": {"name": "Atlas", "url": BOOKMARK["url"]},
+            "extra field": {**BOOKMARK, "target": "unexpected"},
+            "nonstring name": {**BOOKMARK, "name": 42},
+            "name control": {**BOOKMARK, "name": "bad\u0085label"},
+            "handle control": {**BOOKMARK, "handle": "bad\x00label"},
+            "blank name": {**BOOKMARK, "name": " \u00a0"},
+            "blank handle": {**BOOKMARK, "handle": " \u00a0"},
+            "URL control": {**BOOKMARK, "url": "https://at\tlas.invalid/"},
+            "non-HTTPS URL": {**BOOKMARK, "url": "http://atlas.invalid/"},
+            "URL credentials": {**BOOKMARK, "url": "https://test:fake@atlas.invalid/"},
+            "URL backslash": {**BOOKMARK, "url": r"https://atlas.invalid\other"},
+            "unknown icon": {**BOOKMARK, "icon": "nonexistent"},
+        }.items():
+            with self.subTest(reason=reason):
+                self.bookmarks_file.write_text(
+                    json.dumps([BOOKMARK, bad_entry]), encoding="utf-8"
+                )
+                self.assert_bookmarks_reply(UNAVAILABLE)
+
+    def test_read_returns_legacy_reply_regardless_of_configured_bookmarks_file(self):
+        self.seed_cache(WORK)
+        for reason, bookmarks in (
+            ("missing", None),
+            ("malformed", "["),
+            ("valid", json.dumps([BOOKMARK])),
+        ):
+            with self.subTest(reason=reason):
+                if bookmarks is not None:
+                    self.bookmarks_file.write_text(bookmarks, encoding="utf-8")
+                self.cache_read.reset_mock()
+                status, output, stderr, _ = self.invoke_host(
+                    frame(REQUEST), self.bookmarks_args
+                )
+                self.assertEqual((status, stderr), (0, ""))
+                self.assertEqual(
+                    self.response(output), {"version": 1, "snapshot": WORK.decode()}
+                )
+                self.cache_read.assert_called_once()
 
     # CLI failures are redacted diagnostics. Firefox instead needs the same
     # framed unavailable message whether the cache is absent, stale or invalid.

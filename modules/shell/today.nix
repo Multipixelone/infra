@@ -31,8 +31,105 @@
           "Library/Application Support/Mozilla/NativeMessagingHosts"
         else
           ".mozilla/native-messaging-hosts";
+      bookmarkIcons = [
+        "book"
+        "archive"
+        "library"
+        "train"
+        "code"
+        "package"
+        "record"
+        "film"
+        "globe"
+        "mail"
+        "calendar"
+        "chat"
+        "video"
+        "music"
+        "map"
+        "news"
+        "shopping"
+        "cloud"
+        "tools"
+        "star"
+      ];
+      # Mirror the extension's validator (plugin/firefox/main.js): C0/C1 controls,
+      # JavaScript String.prototype.trim() whitespace, and URL backslashes.
+      jsonChar = code: builtins.fromJSON ''"\u${lib.fixedWidthString 4 "0" (lib.toHexString code)}"'';
+      # Nix strings cannot contain NUL, so U+0000 is excluded by construction.
+      controlChars = map jsonChar (lib.range 1 31 ++ lib.range 127 159);
+      jsSpaceChars = map jsonChar (
+        [
+          9
+          10
+          11
+          12
+          13
+          32
+          160
+          5760
+        ]
+        ++ lib.range 8192 8202
+        ++ [
+          8232
+          8233
+          8239
+          8287
+          12288
+          65279
+        ]
+      );
+      hasAny = chars: value: lib.any (char: lib.hasInfix char value) chars;
+      removeAll = chars: lib.replaceStrings chars (map (_: "") chars);
+      bookmarkText = lib.types.addCheck lib.types.str (
+        value: !hasAny controlChars value && removeAll jsSpaceChars value != ""
+      );
+      bookmarkUrl = lib.types.addCheck lib.types.str (
+        value:
+        # Case-insensitive scheme like the extension; '@' is excluded from the
+        # authority so no userinfo (credentials) can be embedded.
+        builtins.match "[Hh][Tt][Tt][Pp][Ss]://[^/?#@]+([/?#].*)?" value != null
+        && !hasAny (controlChars ++ jsSpaceChars ++ [ "\\" ]) value
+      );
+      bookmarkType = lib.types.submodule {
+        options = {
+          name = lib.mkOption {
+            type = bookmarkText;
+            description = "Visible bookmark label: no control characters and not blank.";
+          };
+          url = lib.mkOption {
+            type = bookmarkUrl;
+            description = "Public https:// URL without credentials, whitespace, or backslashes.";
+          };
+          icon = lib.mkOption {
+            type = lib.types.enum bookmarkIcons;
+            description = "Icon name from the extension's fixed icon set.";
+          };
+          handle = lib.mkOption {
+            type = lib.types.nullOr bookmarkText;
+            default = null;
+            description = "Optional short secondary label; omitted from the JSON when null.";
+          };
+        };
+      };
+      bookmarks = cfg.firefox.bookmarks;
+      # Emit only the four public fields, in a fixed shape.
+      bookmarksJSON = builtins.toJSON (
+        map (
+          bookmark:
+          {
+            inherit (bookmark) name url icon;
+          }
+          // lib.optionalAttrs (bookmark.handle != null) { inherit (bookmark) handle; }
+        ) bookmarks
+      );
+      bookmarksFile = pkgs.writeText "today-firefox-bookmarks.json" bookmarksJSON;
+      # The fixed store path is appended by this launcher only; Firefox's own
+      # arguments follow and can never select the file.
       nativeHostCommand = pkgs.writeShellScript "today-native-messaging" ''
-        exec ${cfg.package}/libexec/today-native-messaging ${lib.escapeShellArg config.xdg.cacheHome} "$@"
+        exec ${cfg.package}/libexec/today-native-messaging ${lib.escapeShellArg config.xdg.cacheHome} ${
+          lib.optionalString (bookmarks != null) (lib.escapeShellArg "${bookmarksFile}")
+        } "$@"
       '';
       forward = cfg.darwinForward;
       forwardConfigured = lib.all (value: value != null) [
@@ -111,6 +208,24 @@
           the read-only Firefox native host for the Commonplace Today extension.
           This does not install the extension or change browser settings.
         '';
+        firefox.bookmarks = lib.mkOption {
+          type = lib.types.nullOr (lib.types.listOf bookmarkType);
+          default =
+            let
+              file = "${inputs.secrets}/commonplace/firefox-bookmarks.json";
+            in
+            if cfg.firefoxNativeMessaging.enable && builtins.pathExists file then
+              builtins.fromJSON (builtins.readFile file)
+            else
+              null;
+          defaultText = lib.literalExpression "the private bookmark list when available, otherwise null";
+          description = ''
+            Ordered non-secret bookmarks served to the Commonplace Today extension by the
+            native host (only where firefoxNativeMessaging is enabled). null keeps the
+            extension's bundled fallback; [] intentionally shows no bookmarks.
+            At most 64 entries and 64 KiB of UTF-8 JSON.
+          '';
+        };
         starship.enable = lib.mkEnableOption "the cache-only Today countdown in the Starship right prompt";
         zellij.enable = lib.mkEnableOption "the cache-only Today countdown in the Zellij status bar";
       };
@@ -120,6 +235,16 @@
           home.packages = [ cfg.package ];
         })
         (lib.mkIf cfg.firefoxNativeMessaging.enable {
+          assertions = lib.optionals (bookmarks != null) [
+            {
+              assertion = builtins.length bookmarks <= 64;
+              message = "programs.today.firefox.bookmarks allows at most 64 entries.";
+            }
+            {
+              assertion = builtins.stringLength bookmarksJSON <= 65536;
+              message = "programs.today.firefox.bookmarks must serialize to at most 64 KiB of JSON.";
+            }
+          ];
           home.file."${nativeHostDirectory}/${nativeHost}.json".text = builtins.toJSON {
             name = nativeHost;
             description = "Read the private local Today cache";

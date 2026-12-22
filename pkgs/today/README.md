@@ -10,6 +10,18 @@ Link's `services.todayBriefing.wake.enable` is separately off by default. It req
 
 `programs.today.firefoxNativeMessaging.enable` registers `is.finnrut.commonplace_today` on Link and Hylia for `commonplace-today@finnrut.is` only. It serves the configured local cache through `json_snapshot`, without a network request or vault access. Registration doesn't install the extension. Persistent Firefox installation requires a separately signed XPI.
 
+### Firefox bookmarks
+
+For extension 0.3.0 and later, edit the ordered JSON array in `commonplace/firefox-bookmarks.json` in private `nix-secrets` to change **Elsewhere** on Link and Hylia. After publishing the private revision, run `just update-pins secrets` in infra, review the pin change, apply the updated Home Manager configuration on each device and open a new tab. No extension rebuild or signing is required. For one host, set `programs.today.firefox.bookmarks` in its Home Manager configuration instead:
+
+```nix
+programs.today.firefox.bookmarks = [
+  { name = "Example"; icon = "globe"; url = "https://example.org/"; }
+];
+```
+
+The list replaces the shared defaults in display order. Use `[]` to hide the section, or `null` to use the extension's bundled links on page load. Each entry has a name, a credential-free HTTPS URL, a bundled icon and an optional `handle`. The private list is unencrypted and the generated JSON goes into the Nix store. Never include credentials or access tokens. It is limited to 64 entries and 64 KiB. The native host reads it separately from the schedule cache, so links work offline.
+
 ## Sleep planning
 
 - `today --sleep` shows the time remaining until the first planned wake. A later final deadline, when available, is separate. Neither is confirmation that a device will ring.
