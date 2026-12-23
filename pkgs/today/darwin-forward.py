@@ -73,7 +73,7 @@ def _ssh_command(ssh, sock, alias, host, user, port, identity, known_hosts):
         # Keep the explicit identity list nonempty even if SSH ignores -i.
         # OpenSSH skips this sentinel when loading keys.
         "IdentityFile=none",
-        "IdentityAgent=none",
+        "IdentityAgent=SSH_AUTH_SOCK",
         "ForwardAgent=no",
         "ForwardX11=no",
         "ControlMaster=no",

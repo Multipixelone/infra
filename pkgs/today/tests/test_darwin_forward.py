@@ -153,7 +153,7 @@ class DarwinForwardTests(unittest.TestCase):
             "BatchMode=yes",
             "PreferredAuthentications=publickey",
             "IdentitiesOnly=yes",
-            "IdentityAgent=none",
+            "IdentityAgent=SSH_AUTH_SOCK",
             "ForwardAgent=no",
             "ForwardX11=no",
             "ControlMaster=no",

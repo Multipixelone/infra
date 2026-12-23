@@ -23,8 +23,7 @@ in
           inherit hostAlias;
           hostName = link.wireguard.ipv4Address;
           user = username;
-          # Use the fleet host identity convention from modules/ssh.nix.
-          identityFile = "${config.home.homeDirectory}/.ssh/keys/id_ed25519";
+          identityFile = "${config.home.homeDirectory}/.ssh/id_ed25519";
           knownHostsFile = "${config.home.homeDirectory}/${knownHostsPath}";
         };
       };
