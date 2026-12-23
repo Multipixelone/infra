@@ -133,6 +133,11 @@ install host ssh_target:
     --generate-hardware-config nixos-facter modules/{{host}}/facter.json \
     root@{{ssh_target}}
 
+# Refresh Homebrew and upgrade installed formulae and eligible casks on macOS.
+brew-update:
+  brew update
+  brew upgrade
+
 # Activate a nix-darwin host. Run on the Mac itself.
 darwin-switch host=`hostname -s`:
   sudo darwin-rebuild switch --flake .#{{host}}

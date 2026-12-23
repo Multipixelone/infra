@@ -30,8 +30,9 @@ in
     homebrew = {
       enable = true;
       onActivation = {
-        autoUpdate = true;
-        upgrade = true;
+        # Run upgrades explicitly with `just brew-update`.
+        autoUpdate = false;
+        upgrade = false;
         cleanup = "zap";
       };
       taps = [

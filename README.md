@@ -118,6 +118,7 @@ Run these recipes from the repository root. For pin and group selectors and the 
 | `just hm-deploy <host> [remote_nix_bindir]` | Build, copy and activate a Home Manager closure over SSH. |
 | `just iso` | Build an installer ISO. |
 | `just install <host> <ssh_target>` | Install NixOS onto a machine booted into the installer, via nixos-anywhere. |
+| `just brew-update` | See Justfile recipe. |
 | `just darwin-switch [host]` | Activate a nix-darwin host. Run on the Mac itself. |
 | `just darwin-perms` | Re-grant macOS Accessibility and Input Monitoring to the hotkey daemon. |
 | `just darwin-bootstrap [host]` | First-time nix-darwin activation on a fresh Mac. |
