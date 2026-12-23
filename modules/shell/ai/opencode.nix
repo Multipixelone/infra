@@ -86,9 +86,11 @@
               "grep_app"
             ];
           };
+          # xcode is only registered on Hylia; listing it on these roles is a
+          # capability filter, not provisioning.
           designer = {
             skills = [ "agent-browser" ];
-            mcps = [ ];
+            mcps = [ "xcode" ];
           };
           # Reusable implementation procedures; validator owns long-running checks.
           fixer = {
@@ -98,7 +100,10 @@
               "package-add"
               "service-add"
             ];
-            mcps = [ "nixos" ];
+            mcps = [
+              "nixos"
+              "xcode"
+            ];
           };
           janitor = {
             skills = [ ];
@@ -108,13 +113,16 @@
           # owns agent-run-long validation lanes.
           validator = {
             skills = [ "agent-run-long" ];
-            mcps = [ ];
+            mcps = [ "xcode" ];
           };
           # Test author; execution is delegated to validator, so no
           # agent-run-long.
           tester = {
             skills = [ "nix" ];
-            mcps = [ "nixos" ];
+            mcps = [
+              "nixos"
+              "xcode"
+            ];
           };
           # grafana-local is only registered on Link; listing it here is a
           # capability filter, not provisioning.
