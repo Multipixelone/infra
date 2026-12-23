@@ -29,6 +29,16 @@ check_lock() {
   ' "$2" >/dev/null
 }
 
+# Emit a replacement only when the Determinate FlakeHub artifact matches.
+# Tack accepts a separate tarball rev, but not a revCount URL parameter.
+normalize_determinate_lock() {
+	jq '
+    (.determinate? | objects | select(.type == "tarball") | .url | strings |
+      capture("\\A(?<url>https://api\\.flakehub\\.com/f/pinned/DeterminateSystems/determinate/[^/?#[:space:]]+/[^/?#[:space:]]+/source\\.tar\\.gz)\\?rev=(?<rev>[0-9a-fA-F]{40})&revCount=[0-9]+\\z")) as $pin |
+    .determinate += $pin
+  ' "$1"
+}
+
 # Only manifest contents from this repo are parsed. There is no flake eval here.
 read_inputs() {
 	INFRA_PIN_MANIFEST="$1" nix --extra-experimental-features nix-command eval --offline --impure --json --expr \
@@ -137,6 +147,10 @@ TACK_DIR="$tmp/candidate" nix --extra-experimental-features 'nix-command flakes'
 
 same_file "$tmp/rendered.toml" "$tmp/candidate/pins.toml" || fail 'Tack rewrote the generated manifest'
 same_file .tack/default.nix "$tmp/candidate/default.nix" || fail 'Tack rewrote the resolver'
+normalize_determinate_lock "$tmp/candidate/pins.lock.json" >"$tmp/normalized.lock.json"
+if [[ -s $tmp/normalized.lock.json ]]; then
+	mv -- "$tmp/normalized.lock.json" "$tmp/candidate/pins.lock.json"
+fi
 check_lock "$tmp/inputs.json" "$tmp/candidate/pins.lock.json" || fail 'Tack did not lock exactly the declared names and URLs'
 if (($#)); then
 	jq -en --slurpfile old "$tmp/old/pins.lock.json" --slurpfile new "$tmp/candidate/pins.lock.json" \
