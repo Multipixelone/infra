@@ -73,6 +73,23 @@
         {% endfor %}
         {% set alarms = ns.alarms | sort(attribute='at') %}
       '';
+      # link's advisory travel mode. Only a fresh, schema-1, non-restored
+      # observation with an aware timestamp and recognized state counts;
+      # anything else is 'unknown', which NEVER relaxes home safety.
+      travel = ''
+        {% set tm_raw = state_attr('sensor.commute_alarm_status', 'observed_at') %}
+        {% set tm_dt = as_datetime(tm_raw, none) if tm_raw is string and tm_raw | regex_search('T.*(Z|[+-][0-9]{2}:[0-9]{2})$') else none %}
+        {% set tm_obs = as_timestamp(tm_dt, -1) if tm_dt is not none and tm_dt.tzinfo is not none else -1 %}
+        {% set tm_age = as_timestamp(now()) - tm_obs %}
+        {% set tm = state_attr('sensor.commute_alarm_status', 'travel_mode') %}
+        {# Jinja `true == 1`: require a real integer schema, not a boolean. #}
+        {% set tm_schema = state_attr('sensor.commute_alarm_status', 'schema') %}
+        {% set travel = tm if tm_schema is integer and tm_schema == 1
+           and states('sensor.commute_alarm_status') in ['idle', 'ringing', 'snoozed']
+           and not state_attr('sensor.commute_alarm_status', 'restored')
+           and tm_obs > 0 and 0 <= tm_age <= ${toString timing.statusMaxAgeSeconds}
+           and tm in ['home', 'away', 'rearm_pending', 'unknown'] else 'unknown' %}
+      '';
     in
     {
       services.home-assistant.config = {
@@ -218,13 +235,19 @@
                   {{ as_timestamp(now()) - as_timestamp(states('input_text.commute_alarm_heartbeat_utc'), 0) > 180
                      or is_state('input_boolean.commute_alarm_audio_failed', 'on') }}
                 '';
+                # Fresh away/rearm_pending: link deliberately suppressed the
+                # wake (no handled_at). Drop wake from this pass BEFORE any
+                # claim so it neither alerts nor consumes a same-instant nap.
+                # Stale/invalid/unknown keeps the home behavior.
+                wake_suppressed = travel + "{{ travel in ['away', 'rearm_pending'] }}";
               };
             }
             {
               variables.selection = ''
-                {% set ns = namespace(claims=claims | list, alert=false) %}
+                {% set ns = namespace(claims=claims | list, alert=false, nap_alert=false) %}
                 {% set now_ts = as_timestamp(now()) %}
-                {% for kind in ['wake', 'nap', 'alarm_skipped'] %}
+                {% set nap_at = as_timestamp(states('input_text.commute_nap_utc'), 0) | int %}
+                {% for kind in (['nap', 'alarm_skipped'] if wake_suppressed else ['wake', 'nap', 'alarm_skipped']) %}
                   {% set at = as_timestamp(states('input_text.commute_' ~ kind ~ '_utc'), 0) | int %}
                   {% set age = now_ts - at %}
                   {% set due = 60 <= age < 180 %}
@@ -233,10 +256,14 @@
                     {% set acknowledged = as_timestamp(states('input_text.commute_alarm_handled_at'), 0) | int == at %}
                     {% if enabled and at != skipped and due and (unhealthy or not acknowledged) %}
                       {% set ns.alert = true %}
+                      {# A shared wake/nap instant is also a nap alert. #}
+                      {% if kind == 'nap' or at == nap_at %}
+                        {% set ns.nap_alert = true %}
+                      {% endif %}
                     {% endif %}
                   {% endif %}
                 {% endfor %}
-                {{ {'claims': ns.claims[-16:], 'alert': ns.alert} }}
+                {{ {'claims': ns.claims[-16:], 'alert': ns.alert, 'nap_alert': ns.nap_alert} }}
               '';
             }
             {
@@ -252,9 +279,13 @@
             }
             {
               condition = "template";
-              value_template = ''
+              # Re-read travel at send time: a wake-only alert is withheld if
+              # link has since freshly reported away/rearm_pending. Nap alerts
+              # are never travel-suppressed.
+              value_template = travel + ''
                 {{ selection.alert and is_state('input_boolean.commute_alarm_enabled', 'on')
-                   and as_timestamp(states('input_text.commute_alarm_skipped_utc'), 0) | int == skipped }}
+                   and as_timestamp(states('input_text.commute_alarm_skipped_utc'), 0) | int == skipped
+                   and (selection.nap_alert or travel not in ['away', 'rearm_pending']) }}
               '';
             }
             {
@@ -496,7 +527,12 @@
               ];
             }
             {
-              variables.cap_state = "{{ states('input_text.commute_next_prep_utc') }}";
+              # One snapshot drives both passed-cap refusal and clamping. Only
+              # a fresh 'away' means no commute: the cap is then effectively
+              # cleared. rearm_pending/unknown/stale keep the published cap.
+              variables.cap_state = travel + ''
+                {{ '${utcSentinel}' if travel == 'away' else states('input_text.commute_next_prep_utc') }}
+              '';
             }
             {
               choose = [
@@ -523,7 +559,7 @@
             {
               variables = {
                 requested = "{{ as_timestamp(now()) + ([1, minutes | default(30) | int(30)] | max) * 60 }}";
-                prep = "{{ as_timestamp(states('input_text.commute_next_prep_utc'), 0) }}";
+                prep = "{{ as_timestamp(cap_state, 0) }}";
               };
             }
             {

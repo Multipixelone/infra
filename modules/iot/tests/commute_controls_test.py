@@ -160,8 +160,9 @@ def structural_checks(old, new):
         ]
         before["trigger"] = after["trigger"]
         assert before == after, "nap first-press automation changed beyond its trigger"
-        # Preserve the unrelated safety/Clock lanes exactly; publication and
-        # wake-window helpers/scripts intentionally evolve in the new contract.
+        # Only fallback and nap actions gain travel handling. Preserve their
+        # interfaces/queueing here; commute_runtime_test checks the sequences
+        # through HA (including critical fallback and local prep-cap safety).
         for key in (
             "commute_alarm_fallback_check",
             "commute_set_tomorrow_alarm",
@@ -173,6 +174,9 @@ def structural_checks(old, new):
             new_script = next(
                 s for s in new_alarm["iotHass"]["nixScripts"] if s["id"] == key
             )
+            if key in ("commute_alarm_fallback_check", "commute_nap"):
+                assert old_script["sequence"] and new_script["sequence"], key
+                del old_script["sequence"], new_script["sequence"]
             assert old_script == new_script, f"legacy safety script changed: {key}"
         for key in (
             "commute_alarm_confirmation_warning",
@@ -188,7 +192,7 @@ def structural_checks(old, new):
                 f"legacy automation changed: {key}"
             )
     print(
-        "PASS generated structure: existing dashboards and legacy fallback/confirmation/Clock/nap safety preserved"
+        "PASS generated structure: existing dashboards, Clock script, fallback/confirmation automations and nap dispatch preserved"
     )
 
 

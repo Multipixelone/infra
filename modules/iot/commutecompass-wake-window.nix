@@ -78,6 +78,15 @@
         {% set mode = states('sensor.commute_alarm_status') %}
         {% set fresh = state_attr('sensor.commute_alarm_status', 'schema') == 1
            and mode in ['idle', 'ringing', 'snoozed'] and 0 <= now_ts - obs <= ${toString timing.statusMaxAgeSeconds} %}
+        {# Fresh away/rearm_pending: link suppresses wakes. Anything else
+           (stale, restored, unknown, unrecognized) keeps home behavior. #}
+        {% set tm = state_attr('sensor.commute_alarm_status', 'travel_mode') %}
+        {# Jinja `true == 1`: `fresh` alone admits a boolean schema. Travel
+           relaxation (block AND terminal release) needs an integer schema. #}
+        {% set tm_schema = state_attr('sensor.commute_alarm_status', 'schema') %}
+        {% set travel_valid = fresh and obs > 0 and tm_schema is integer and tm_schema == 1
+           and not state_attr('sensor.commute_alarm_status', 'restored') %}
+        {% set travel_block = travel_valid and tm in ['away', 'rearm_pending'] %}
         {% set s = state_attr('sensor.commute_alarm_status', 'session') %}
         {% set r = state_attr('sensor.commute_alarm_status', 'ring') %}
         {% set session_valid = fresh and s is mapping and s.get('id') is string
@@ -122,7 +131,8 @@
            and e.get('session_id') is string and e.get('session_id') | regex_match('^[a-f0-9]{32}$')
            and e.get('phase') in ['window', 'final'] and 0 < ew <= et <= obs
            and epoch(e.get('locked_deadline_at')) | float(-1) > 0
-           and e.get('reason') in ['desktop_activity', 'master_off', 'skip', 'schedule_cleared', 'schedule_replaced', 'recovery_expired'] %}
+           and (e.get('reason') in ['desktop_activity', 'master_off', 'skip', 'schedule_cleared', 'schedule_replaced', 'recovery_expired']
+                or (travel_valid and e.get('reason') == 'travel_suppressed')) %}
         {% set terminal_match = owned and terminal_valid and ew == o.w
            and (not o.s or e.session_id == o.s)
            and not window %}
@@ -137,7 +147,7 @@
            clear: tomorrow may publish a legacy/no-anchor replacement. Before
            session binding a deadline clear does invalidate a pending fade. #}
         {% set safety = owned and (is_state('input_boolean.commute_alarm_enabled', 'off')
-           or skip == o.w or wake == 0 or (not o.s and deadline == 0)) %}
+           or skip == o.w or wake == 0 or (not o.s and deadline == 0) or travel_block) %}
         {# Explicit policy is authoritative: malformed/mismatched is NOT a
            global-window fallback. Only the publisher's explicit empty clear
            selects ordinary geometry. Active sessions use their locked facts. #}
@@ -155,7 +165,7 @@
            and wake > 0 and deadline - wake == count * ${toString timing.manualSnoozeCycleSeconds} %}
         {% set published_window = policy_valid or (policy_raw == ""
            and deadline - wake == ${toString (timing.firstAlarmLeadMinutes * 60)}) %}
-        {% set pending = fresh and (s is none or (session_valid and s.kind == 'nap'))
+        {% set pending = fresh and not travel_block and (s is none or (session_valid and s.kind == 'nap'))
            and enabled and wake > 0 and published_window
            and skip >= 0 and skip != wake
            and not (terminal_valid and ew == wake)
@@ -168,7 +178,7 @@
            The daemon is already ringing, so an unknown skip (-1, e.g. a
            never-written helper) means "no skip" like alarm sync and the
            daemon; only a skip equal to this session's original_at blocks. #}
-        {% set active = window and not current_ended and enabled and wake > 0 and skip != sw %}
+        {% set active = window and not travel_block and not current_ended and enabled and wake > 0 and skip != sw %}
         {% set target_w = sw if active else wake %}
         {% set target_d = sd if active else deadline %}
         {% set target_s = s.id if active else "" %}

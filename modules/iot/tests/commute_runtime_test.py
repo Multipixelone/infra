@@ -584,6 +584,12 @@ def status(
     return state, attributes
 
 
+async def set_travel_status(runtime, mode, *, state="idle", **attributes):
+    state, payload = status(runtime.now, state=state, travel_mode=mode, **attributes)
+    payload.update(session=None, ring=None)
+    await runtime.set("sensor.commute_alarm_status", state, payload)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ha-package", required=True)
@@ -1069,6 +1075,54 @@ def run_tests(generated, selected=(), excluded=()):
                 )
                 await runtime.hass.async_block_till_done()
                 self.assertEqual(calls, [{"minutes": 30}])
+
+        async def test_travel_nap_bypasses_prep_cap_only_while_away(self):
+            """Exercise the actual nap script, not the first-press service stub."""
+            async with Runtime(generated) as runtime:
+                nap = "input_text.commute_nap_utc"
+                cap = "input_text.commute_next_prep_utc"
+                clear = "1970-01-01T00:00:00+00:00"
+                await runtime.set("input_boolean.commute_alarm_enabled", "on")
+
+                # At 12:00 UTC a 30m nap ends at 12:30. The old home prep cap
+                # can be either in the past or still ahead while traveling.
+                for mode, cap_at, expected in (
+                    ("home", "11:45", None),
+                    ("rearm_pending", "11:45", None),
+                    ("unknown", "11:45", None),
+                    ("away", "11:45", "12:30"),
+                    ("home", "12:15", "12:15"),
+                    ("away", "12:15", "12:30"),
+                ):
+                    with self.subTest(travel_mode=mode, cap=cap_at):
+                        await runtime.set(nap, clear)
+                        await runtime.set(cap, f"2026-11-04T{cap_at}:00+00:00")
+                        await set_travel_status(runtime, mode)
+                        await runtime.run("commute_nap", minutes=30)
+                        self.assertEqual(
+                            runtime.state(nap),
+                            f"2026-11-04T{expected}:00+00:00" if expected else clear,
+                        )
+
+                # A cached away observation is not permission to ignore prep.
+                await runtime.set(nap, clear)
+                await runtime.set(cap, "2026-11-04T11:45:00+00:00")
+                await set_travel_status(
+                    runtime,
+                    "away",
+                    observed_at="2026-11-04T11:55:00Z",
+                )
+                await runtime.run("commute_nap", minutes=30)
+                self.assertEqual(runtime.state(nap), clear)
+
+                # Away bypasses the prep cap, not the master switch.
+                await runtime.set("input_boolean.commute_alarm_enabled", "off")
+                await set_travel_status(runtime, "away")
+                await runtime.run("commute_nap", minutes=30)
+                self.assertEqual(runtime.state(nap), clear)
+                self.assertEqual(
+                    runtime.state("input_boolean.commute_alarm_enabled"), "off"
+                )
 
         async def window(self, runtime, seconds_to_first=600):
             # This fixture represents an ordinary publisher's legacy pair.
@@ -1979,6 +2033,59 @@ def run_tests(generated, selected=(), excluded=()):
                                 "color_temp_kelvin": 3000,
                                 "effect": "Solid",
                             },
+                        )
+
+        async def test_travel_blocks_pending_wake_lights_and_releases_bound_owner(self):
+            """Fresh travel blocks a new fade and releases even a bound lease.
+
+            A stale observation alone must not release the lease.
+            """
+            for mode in ("away", "rearm_pending"):
+                with self.subTest(travel_mode=mode):
+                    async with Runtime(generated) as runtime:
+                        await self.window(runtime)
+                        await runtime.attach({"commute_alarm_wake_reconcile"})
+                        await set_travel_status(runtime, mode)
+                        self.assertEqual(self.owner(runtime), {})
+                        self.assertFalse(runtime.calls, runtime.calls)
+
+                        # Change only an attribute on the same idle sensor state.
+                        # The pending wake should be eligible again at home.
+                        await set_travel_status(runtime, "home")
+                        self.assertEqual(self.owner(runtime)["p"], "held")
+                        self.assertTrue(self.lights(runtime, "light.fairy_lights"))
+
+                        runtime.now += timedelta(minutes=10)
+                        state, attrs = status(runtime.now, travel_mode="home")
+                        await runtime.set("sensor.commute_alarm_status", state, attrs)
+                        self.assertEqual(
+                            self.owner(runtime)["s"], attrs["session"]["id"]
+                        )
+                        runtime.calls.clear()
+                        await set_travel_status(
+                            runtime, mode, observed_at="2026-11-04T12:05:00Z"
+                        )
+                        self.assertEqual(self.owner(runtime)["p"], "held")
+                        self.assertFalse([c for c in runtime.calls if c[0] != "notify"])
+
+                        # No terminal or helper change; only the observation
+                        # timestamp now makes the same idle mode trustworthy.
+                        runtime.calls.clear()
+                        await set_travel_status(runtime, mode)
+                        self.assertEqual(runtime.automation_errors, [])
+                        self.assertEqual(self.owner(runtime)["p"], "released")
+                        self.assertEqual(
+                            sorted(
+                                (d, s) for d, s, _ in runtime.calls if d != "notify"
+                            ),
+                            [("select", "select_option"), ("switch", "turn_on")],
+                            runtime.calls,
+                        )
+                        self.assertEqual(
+                            runtime.state("select.fairy_lights_live_override"), "1"
+                        )
+                        self.assertEqual(
+                            runtime.state("switch.fairy_lights_sync_receive"), "on"
                         )
 
         async def test_restart_idempotency_partial_restore_and_unavailable_controls(
@@ -3818,6 +3925,81 @@ def run_tests(generated, selected=(), excluded=()):
                 runtime.now += timedelta(seconds=60)
                 await runtime.run("commute_alarm_fallback_check")
                 self.assertEqual(len([c for c in runtime.calls if c[0] == "notify"]), 1)
+
+        async def test_travel_suppresses_wake_fallback_but_not_same_instant_nap(self):
+            """Catch a global travel gate or a wake claim swallowing a due nap."""
+            for mode in ("away", "rearm_pending"):
+                with self.subTest(travel_mode=mode):
+                    async with Runtime(generated) as runtime:
+                        due_at = runtime.now.isoformat()
+                        await runtime.set("input_boolean.commute_alarm_enabled", "on")
+                        await runtime.set("input_text.commute_wake_utc", due_at)
+                        await runtime.set(
+                            "input_text.commute_nap_utc", "1970-01-01T00:00:00+00:00"
+                        )
+                        await runtime.set(
+                            "input_text.commute_alarm_heartbeat_utc",
+                            (runtime.now - timedelta(minutes=5)).isoformat(),
+                        )
+                        runtime.now += timedelta(seconds=60)
+                        await set_travel_status(runtime, mode)
+                        await runtime.run("commute_alarm_fallback_check")
+                        self.assertEqual(self.pushes(runtime), [], "only wake is due")
+
+                        # A nap write can reach HA after the first fallback
+                        # check. A suppressed wake must not spend the nap claim.
+                        await runtime.set("input_text.commute_nap_utc", due_at)
+                        await runtime.run("commute_alarm_fallback_check")
+                        pushes = self.pushes(runtime)
+                        self.assertEqual(len(pushes), 1, "due nap must alert")
+                        self.assertEqual(
+                            pushes[0]["data"]["push"]["sound"]["critical"], 1
+                        )
+                        await runtime.run("commute_alarm_fallback_check")
+                        self.assertEqual(
+                            self.pushes(runtime), pushes, "duplicate alert"
+                        )
+
+        async def test_untrusted_travel_status_does_not_disable_critical_fallback(self):
+            """Reject invalid travel observations while an unacknowledged wake is due."""
+            async with Runtime(generated) as runtime:
+                await runtime.set("input_boolean.commute_alarm_enabled", "on")
+                await runtime.set(
+                    "input_text.commute_alarm_heartbeat_utc",
+                    (runtime.now - timedelta(minutes=5)).isoformat(),
+                )
+                await runtime.set(
+                    "input_text.commute_nap_utc", "1970-01-01T00:00:00+00:00"
+                )
+                for mode, attributes in (
+                    ("unknown", {}),
+                    ("away", {"observed_at": "not-a-date"}),
+                    ("away", {"schema": 2}),
+                    ("away", {"schema": True}),
+                    ("away", {"restored": True}),
+                    ("away", {"state": "unavailable"}),
+                    ("away", {"observed_at": timedelta(minutes=-5)}),
+                    ("rearm_pending", {"observed_at": timedelta(seconds=1)}),
+                ):
+                    with self.subTest(travel_mode=mode, attributes=attributes):
+                        await runtime.set(
+                            "input_text.commute_wake_utc", runtime.now.isoformat()
+                        )
+                        runtime.now += timedelta(seconds=60)
+                        offset = attributes.get("observed_at")
+                        if isinstance(offset, timedelta):
+                            attributes = {
+                                "observed_at": (runtime.now + offset).isoformat()
+                            }
+                        await set_travel_status(runtime, mode, **attributes)
+                        runtime.calls.clear()
+                        await runtime.run("commute_alarm_fallback_check")
+                        pushes = self.pushes(runtime)
+                        self.assertEqual(len(pushes), 1)
+                        self.assertEqual(
+                            pushes[0]["data"]["push"]["sound"]["critical"], 1
+                        )
+                        runtime.now += timedelta(minutes=10)
 
         async def test_legacy_wake_utc_and_clear(self):
             async with Runtime(generated) as runtime:
