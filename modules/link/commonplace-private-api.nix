@@ -15,6 +15,8 @@ in
   '';
 
   config = {
+    commonplace.privateApi.enable = true;
+
     servicePublication.applications = lib.mkIf enabled {
       commonplace = {
         site = "nyc";
@@ -95,6 +97,26 @@ in
           # `users`, connect access. No members: the API gets it per unit below.
           users.groups.${readerGroup} = { };
           services.commutecompass.today.readerGroup = readerGroup;
+
+          # The producer CLI supports persistence but its module does not yet
+          # expose the flag. Keep the revision counter separate from API state.
+          systemd.services.commutecompass-today.serviceConfig = {
+            StateDirectory = "commutecompass-today";
+            StateDirectoryMode = "0700";
+            ExecStart = lib.mkForce (
+              lib.escapeShellArgs [
+                "${commute.package}/bin/commutecompass-today"
+                "--config"
+                "/etc/commutecompass/config.toml"
+                "--socket-path"
+                commute.today.socketPath
+                "--reader-group"
+                commute.today.readerGroup
+                "--revision-state"
+                "/var/lib/commutecompass-today/revision.json"
+              ]
+            );
+          };
 
           systemd.services.${name} = {
             description = "Commonplace Private API v1 (loopback backend for private publication)";
