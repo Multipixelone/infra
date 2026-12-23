@@ -1,0 +1,209 @@
+{ config, lib, ... }:
+let
+  inherit (config.flake.meta.owner) username;
+  # Flake-level, so one switch gates both the publication registry entry and
+  # Link's unit. While false, neither the generated inventory nor Link changes.
+  enabled = config.commonplace.privateApi.enable;
+  name = "commonplace-private-api";
+  port = 8743;
+in
+{
+  options.commonplace.privateApi.enable = lib.mkEnableOption ''
+    the Commonplace Private API v1 on Link: a loopback-only HTTP backend on
+    port ${toString port}, published privately as commonplace.nyc.finnrut.is
+    through Link's generated nginx (trusted LAN and VPN clients only)
+  '';
+
+  config = {
+    servicePublication.applications = lib.mkIf enabled {
+      commonplace = {
+        site = "nyc";
+        # Private only: no public hostname, Access application or Tunnel route.
+        public = false;
+        homepage.enable = false;
+        # Bearer tokens and private schedule data cross this vhost. Keep request
+        # lines, headers and upstream error context out of nginx logs; the
+        # inventory projection drops this, so registry.json is unaffected.
+        nginx.extraConfig = ''
+          access_log off;
+          error_log /dev/null emerg;
+          log_not_found off;
+          log_subrequest off;
+        '';
+        routes.root = {
+          backend = {
+            host = "link";
+            scheme = "http";
+            inherit port;
+          };
+          # Same host as the backend, so the proxy dials 127.0.0.1 and no
+          # backend firewall opening is generated.
+          proxy.host = "link";
+          health = {
+            # Unauthenticated requests must be rejected by the origin.
+            path = "/v1/capabilities";
+            expectedStatuses = [ 401 ];
+            timeoutSeconds = 8;
+          };
+        };
+      };
+    };
+
+    configurations.nixos.link.module =
+      {
+        config,
+        lib,
+        pkgs,
+        ...
+      }:
+      let
+        commute = config.services.commutecompass;
+        readerGroup = "commutecompass-today-readers";
+
+        # Runtime paths only, as in modules/link/commonplace.nix: the checkout is
+        # never copied into the store. The service sees only these two
+        # directories, read-only, below its own runtime directory.
+        checkout = "${config.users.users.${username}.home}/Documents/commonplace/.commonplace";
+        runtimeDir = "/run/${name}";
+        sourceRoot = "${runtimeDir}/src";
+        stateDir = "/var/lib/${name}";
+
+        python = pkgs.python3.withPackages (ps: [
+          ps.jsonschema
+          ps.referencing
+          ps.rfc3339-validator
+        ]);
+      in
+      {
+        config = lib.mkIf enabled {
+          assertions = [
+            {
+              assertion = commute.enable && commute.today.enable;
+              message = "Commonplace Private API requires services.commutecompass.today.enable.";
+            }
+          ];
+
+          users.users.${name} = {
+            isSystemUser = true;
+            group = name;
+            description = "Commonplace Private API";
+          };
+          users.groups.${name} = { };
+
+          # Dedicated socket reader group: the Today service keeps tunnel as the
+          # socket owner (0660, directory 0710) and grants only this group, not
+          # `users`, connect access. No members: the API gets it per unit below.
+          users.groups.${readerGroup} = { };
+          services.commutecompass.today.readerGroup = readerGroup;
+
+          systemd.services.${name} = {
+            description = "Commonplace Private API v1 (loopback backend for private publication)";
+            wantedBy = [ "multi-user.target" ];
+            # Upstream unavailability is tolerated and retried every 30 seconds.
+            wants = [ "commutecompass-today.service" ];
+            after = [
+              "network.target"
+              "commutecompass-today.service"
+            ];
+            before = [ "nginx.service" ];
+            startLimitIntervalSec = 300;
+            startLimitBurst = 5;
+
+            environment.PYTHONTZPATH = "${pkgs.tzdata}/share/zoneinfo";
+
+            serviceConfig = {
+              Type = "exec";
+              User = name;
+              Group = name;
+              SupplementaryGroups = [ readerGroup ];
+              Restart = "on-failure";
+              RestartSec = "10s";
+              TimeoutStopSec = "10s";
+
+              # The program requires an owned 0700 state directory.
+              StateDirectory = name;
+              StateDirectoryMode = "0700";
+              RuntimeDirectory = name;
+              RuntimeDirectoryMode = "0700";
+              UMask = "0077";
+
+              # Hide every home directory, then expose only the code and contracts.
+              # Sources resolve on the host as root, so /home/tunnel's 0700 does not
+              # matter; the service user then needs only o+rx/o+r on the bound trees.
+              ProtectHome = "tmpfs";
+              BindReadOnlyPaths = [
+                "${checkout}/commonplace:${sourceRoot}/commonplace"
+                "${checkout}/contracts:${sourceRoot}/contracts"
+              ];
+              # `-m` puts the working directory first on sys.path; -E/-s ignore
+              # PYTHON* variables and user site-packages, -B writes no bytecode.
+              WorkingDirectory = sourceRoot;
+              ExecStart = lib.escapeShellArgs [
+                "${python}/bin/python3"
+                "-B"
+                "-s"
+                "-E"
+                "-m"
+                "commonplace.private_api"
+                "--behind-local-proxy"
+                "--port"
+                (toString port)
+                "--state-dir"
+                stateDir
+                "--socket-path"
+                commute.today.socketPath
+              ];
+
+              # Keep secrets and CommuteCompass config/state out of view (/run/agenix
+              # is a symlink into /run/agenix.d). The Today socket directory stays visible.
+              InaccessiblePaths = [
+                "-/run/agenix.d"
+                "-/run/keys"
+                "-/etc/commutecompass"
+                "-${commute.dataDir}"
+              ];
+
+              # Loopback only: nginx on Link is the sole client. AF_UNIX (Today
+              # socket) is unaffected by the IP and interface restrictions.
+              RestrictNetworkInterfaces = "lo";
+              IPAddressDeny = "any";
+              IPAddressAllow = "localhost";
+              RestrictAddressFamilies = [
+                "AF_INET"
+                "AF_UNIX"
+              ];
+
+              NoNewPrivileges = true;
+              CapabilityBoundingSet = [ "" ];
+              AmbientCapabilities = [ "" ];
+              ProtectSystem = "strict";
+              PrivateTmp = true;
+              PrivateDevices = true;
+              PrivateIPC = true;
+              ProtectProc = "invisible";
+              ProcSubset = "pid";
+              ProtectClock = true;
+              ProtectHostname = true;
+              ProtectKernelTunables = true;
+              ProtectKernelModules = true;
+              ProtectKernelLogs = true;
+              ProtectControlGroups = true;
+              RestrictNamespaces = true;
+              RestrictRealtime = true;
+              RestrictSUIDSGID = true;
+              RemoveIPC = true;
+              LockPersonality = true;
+              MemoryDenyWriteExecute = true;
+              SystemCallArchitectures = "native";
+              SystemCallFilter = [
+                "@system-service"
+                "~@privileged @resources"
+              ];
+              MemoryMax = "256M";
+              TasksMax = 32;
+            };
+          };
+        };
+      };
+  };
+}
