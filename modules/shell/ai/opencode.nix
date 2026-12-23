@@ -50,6 +50,9 @@
           subagent = "omniroute/Subagent";
           fixer = "omniroute/Fixer";
           high-effort = "omniroute/High Effort";
+          counselor-alpha = "omniroute/Counselor Alpha";
+          counselor-beta = "omniroute/Counselor Beta";
+          counselor-gamma = "omniroute/Counselor Gamma";
         };
 
         # Role definitions are model-agnostic. Reasoning variants live in the
@@ -183,9 +186,9 @@
           default_preset = "default";
           # Use distinct routing lanes for the three councillors.
           presets.default = {
-            alpha.model = models.high-effort;
-            beta.model = models.fixer;
-            gamma.model = models.kestral;
+            alpha.model = models.counselor-alpha;
+            beta.model = models.counselor-beta;
+            gamma.model = models.counselor-gamma;
           };
         };
 
@@ -526,6 +529,9 @@
                     "Subagent"
                     "Fixer"
                     "High Effort"
+                    "Counselor Alpha"
+                    "Counselor Beta"
+                    "Counselor Gamma"
                   ]
               );
             };
