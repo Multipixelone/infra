@@ -38,6 +38,10 @@ in
           obsidian:
             path: ${vault}
             pattern: "**/*.md"
+            # Generated notes; Library/Readwise stays, its highlights are hand-picked.
+            ignore:
+              - "Home/**"
+              - "System/**"
         models:
           embed: ${builtins.toJSON "${ollamaUrl}#${embeddingModel}"}
           embedOptions:
