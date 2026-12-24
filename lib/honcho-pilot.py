@@ -84,7 +84,7 @@ def wait_for_providers(model, digest, route, secret_file):
     while time.monotonic() < deadline:
         try:
             if ollama_model_matches(model, digest):
-                diagnostic = "OmniRoute is not ready with authenticated Subagent access"
+                diagnostic = "OmniRoute is not ready with authenticated Memory access"
                 try:
                     if omniroute_ready(route, key):
                         return

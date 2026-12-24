@@ -26,7 +26,7 @@ let
   clientWorkspace = "personal";
   opencodeJwtFile = "${inputs.secrets}/honcho/clients/opencode.jwt.age";
   adminJwtFile = "${inputs.secrets}/honcho/admin.jwt.age";
-  llmModel = "Subagent";
+  llmModel = "Memory";
   omniRouteUrl = "http://127.0.0.1:20128/v1";
   dumpDir = "/var/backup/honcho";
 

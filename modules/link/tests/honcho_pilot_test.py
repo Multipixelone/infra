@@ -20,7 +20,7 @@ HEALTH = "http://127.0.0.1:9482/health"
 MODEL = "qwen3-embedding:4b"
 DIGEST = "a" * 64
 OTHER_DIGEST = "b" * 64
-ROUTE = "Subagent"
+ROUTE = "Memory"
 KEY = "fixture-route-key"
 JWT = "fixture-not-a-real-signing-secret"
 CREDENTIALS = f"AUTH_JWT_SECRET={JWT}\nHONCHO_OMNIROUTE_API_KEY={KEY}\n"
