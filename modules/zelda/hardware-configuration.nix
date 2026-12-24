@@ -7,48 +7,9 @@ let
   hyliaDevice = config.saveSync.syncthing.devices.hylia;
 in
 {
-  nixpkgs.config.allowUnfreePackages = [
-    "nvidia-x11"
-    "nvidia-settings"
-    "nvidia-persistenced"
-  ];
   configurations.nixos.zelda.module =
     { pkgs, config, ... }:
     {
-      specialisation.nvidia.configuration = {
-        # imports = [ gaming ];
-        system.nixos.tags = [ "nvidia" ];
-
-        # Remove VFIO passthrough and VM-related boot config
-        boot.kernelModules = lib.mkForce [
-          "iwlwifi"
-          "kvm-intel"
-        ];
-        boot.blacklistedKernelModules = lib.mkForce [ ];
-        boot.extraModprobeConfig = lib.mkForce "";
-        boot.extraModulePackages = lib.mkForce [ ];
-        boot.kernelParams = lib.mkForce [
-          "intel_iommu=on"
-          "iommu=pt"
-          "split_lock_detect=off"
-          "resume_offset=213741148"
-          "nvidia-drm.modeset=1"
-          "nvidia-drm.fbdev=1"
-        ];
-
-        # NVIDIA driver
-        services.xserver.videoDrivers = [ "nvidia" ];
-        hardware.nvidia = {
-          modesetting.enable = true;
-          open = true;
-          nvidiaSettings = true;
-          prime = {
-            sync.enable = true;
-            intelBusId = "PCI:0@0:2:0";
-            nvidiaBusId = "PCI:1@0:0:0";
-          };
-        };
-      };
       services.logrotate.checkConfig = false;
       boot = {
         resumeDevice = "/dev/disk/by-uuid/576fdcd4-d642-4229-9073-90724eb72043";
@@ -71,29 +32,15 @@ in
         kernelModules = [
           "iwlwifi"
           "kvm-intel"
-          "vfio-pci"
         ];
         kernelParams = [
-          "intel_iommu=on"
-          "iommu=pt"
           # ignore split lock detections
           "split_lock_detect=off"
           # btrfs hibernate resume
           "resume_offset=213741148"
         ];
-        blacklistedKernelModules = [
-          "nouveau"
-          "nvidiafb"
-          "nvidia"
-          "nvidia-uvm"
-          "nvidia-drm"
-          "nvidia-modeset"
-        ];
         # options snd_hda_intel power_save=5
         # options iwlwifi power_save=1
-        extraModprobeConfig = ''
-          options vfio-pci ids=10de:2757,10de:22bb
-        '';
         extraModulePackages = [ ];
         loader = {
           systemd-boot.enable = false;
