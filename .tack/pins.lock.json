@@ -65,6 +65,7 @@
     "prem-tweet": "git+https://github.com/Multipixelone/prem-tweet.git",
     "qmd": "github:tobi/qmd",
     "quadlet-nix": "github:SEIAROTg/quadlet-nix",
+    "razer-control": "github:encomjp/razer-control-revived",
     "rb-scrobbler": "github:Multipixelone/rb-scrobbler/nix-build",
     "room": "github:Multipixelone/room/reduce-binary-size",
     "roomieorder": "github:Multipixelone/roomieorder",
@@ -694,6 +695,15 @@
     "rev": "b1ab23cc9daa0e293318516fc7b85a226e2dc1e7",
     "narHash": "sha256-f/TfjgSAk5hwm/vLku7p2yYzXLBvrc8o3WuEcasPr60=",
     "lastModified": 1796575557,
+    "public": true
+  },
+  "razer-control": {
+    "type": "github",
+    "owner": "encomjp",
+    "repo": "razer-control-revived",
+    "rev": "1a34135560be94ebea21cb73ee8509bcf46a7454",
+    "narHash": "sha256-bY51hJGQTVG/JaozIb9DIbQ+QfL5zEwYK9mM3za0GkY=",
+    "lastModified": 1797190276,
     "public": true
   },
   "rb-scrobbler": {

@@ -320,6 +320,11 @@ group = "ai-tooling"
 url = "github:SEIAROTg/quadlet-nix"
 group = "nixos-provisioning"
 
+[inputs.razer-control]
+url = "github:encomjp/razer-control-revived"
+group = "platform-hardware"
+follows = { "nixpkgs" = "nixpkgs" }
+
 [inputs.rb-scrobbler]
 url = "github:Multipixelone/rb-scrobbler/nix-build"
 group = "music-workflow"
