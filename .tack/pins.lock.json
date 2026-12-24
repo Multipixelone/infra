@@ -245,9 +245,9 @@
     "type": "github",
     "owner": "Multipixelone",
     "repo": "commutecompass",
-    "rev": "c2c7a59472be90da1bb93ac1680996962072bcfb",
-    "narHash": "sha256-CP1hlWVJvaTR2tqXd6wul5p+FFaz5rciHYiWEKng1is=",
-    "lastModified": 1798057303,
+    "rev": "22696af7c4b52a01aba398e95d381e60ac373f46",
+    "narHash": "sha256-Qv6h9ef+OGcCBi8Ao/RoW8YBkqpZ9pn2TvO56+dpcpI=",
+    "lastModified": 1798064440,
     "public": true
   },
   "copyparty": {
@@ -262,9 +262,9 @@
   "determinate": {
     "type": "tarball",
     "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/determinate/3.25.0/01a261f6-799a-7f42-8c75-59aa029b2dde/source.tar.gz",
+    "rev": "b609a4fe751b56bb8928093e935a9b85ef653722",
     "narHash": "sha256-5raN1WPx52c+KVwnaqNwMpljzISYc3srtbtCV/D/Etk=",
-    "lastModified": 1796939874,
-    "rev": "b609a4fe751b56bb8928093e935a9b85ef653722"
+    "lastModified": 1796939874
   },
   "direnv-instant": {
     "type": "github",
@@ -727,9 +727,9 @@
     "type": "git",
     "url": "ssh://git@github.com/Multipixelone/nix-secrets.git",
     "ref": "HEAD",
-    "rev": "77f5101553ce868138fa9b8abc473ba48151764b",
-    "narHash": "sha256-8YZDBOnO1OtH7oDDcQeEQ4qhmnK46YxpgZkd1ovMAxw=",
-    "lastModified": 1797920538
+    "rev": "256d9d797a9e93d20b2a471c0c811f56470817bf",
+    "narHash": "sha256-ywdZXfDJXSz7Wuf8i0ciEg3z/W/srQMpqpvH1RVdJXc=",
+    "lastModified": 1798080957
   },
   "spicetify-nix": {
     "type": "github",
