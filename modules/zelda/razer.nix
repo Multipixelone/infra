@@ -2043,6 +2043,10 @@
           ExecStart = lib.getExe audioFix;
         };
       };
+      # The speaker amp loses its setup when the codec powers off in sleep.
+      powerManagement.resumeCommands = ''
+        ${lib.getExe' pkgs.systemd "systemctl"} restart --no-block fix-audio-startup.service
+      '';
       hardware = {
         firmware = [ pkgs.sof-firmware ];
         openrazer = {
