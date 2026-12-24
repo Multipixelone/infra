@@ -520,7 +520,7 @@
                       # Explicit client limits for every OmniRoute combo.
                       limit = {
                         context = modelContextLimit;
-                        output = 16384;
+                        output = 32768;
                       };
                     };
                   })
