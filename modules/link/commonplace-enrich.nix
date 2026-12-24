@@ -107,6 +107,10 @@ in
             enrich-homeassistant.file = "${inputs.secrets}/iot/homeassistant-token.age";
           };
 
+          # The sandbox can only open Places for writing if it already exists.
+          # No mode is given, so an existing folder keeps its permissions.
+          systemd.user.tmpfiles.rules = [ "d ${vault}/Places - - - - -" ];
+
           # One bounded pass on a timer: topic tags for settled Writing
           # entries plus capture-time schedule context, both owned by this
           # worker and reconciled through the intent journal in its state
@@ -138,14 +142,20 @@ in
               # walk from / still see the vault as this user owns it.
               PrivateUsers = true;
               # The state directory stays writable, and the vault's Writing
-              # tree is the only other writable path: the worker writes a
-              # hidden temporary file beside a note and renames it into
-              # place, so nothing else in the vault may be writable.
+              # and Places trees are the only other writable paths. In
+              # Writing the worker writes a hidden temporary file beside a
+              # note and renames it over the original. In Places it only
+              # creates notes for new Home Assistant zones and never edits
+              # an existing one.
               ProtectSystem = "strict";
               # Strict alone leaves the separate /home mount writable in this
               # user manager (checked on Link), so make it read-only explicitly.
               ProtectHome = "read-only";
-              ReadWritePaths = [ "${vault}/Writing" ];
+              ReadWritePaths = [
+                "${vault}/Writing"
+                # Optional, so a missing folder cannot stop tagging.
+                "-${vault}/Places"
+              ];
               # AF_UNIX reaches the CommuteCompass plan socket; the model
               # endpoint is loopback HTTP.
               RestrictAddressFamilies = [
