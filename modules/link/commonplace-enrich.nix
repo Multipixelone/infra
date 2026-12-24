@@ -46,6 +46,7 @@ in
           # frontmatter, under the same clean-Python discipline.
           enrichDependencies = ps: [
             ps.jsonschema
+            ps.plexapi
             ps.pyyaml
             ps.referencing
             ps.rfc3339-validator
@@ -56,6 +57,9 @@ in
             unset PYTHONPATH NIX_PYTHONPATH NIX_PYTHONPREFIX NIX_PYTHONEXECUTABLE
             export PYTHONTZPATH=${pkgs.tzdata}/share/zoneinfo
             export XDG_CACHE_HOME=${lib.escapeShellArg config.xdg.cacheHome}
+            export PLEXAPI_CONFIG_PATH=${lib.escapeShellArg config.age.secrets.plexapi.path}
+            # Its log file is under the read-only home; an empty path turns it off.
+            export PLEXAPI_LOG_PATH=
           '';
 
           # OmniRoute's loopback OpenAI-compatible endpoint, as in honcho.nix.
@@ -80,11 +84,28 @@ in
               --plan-socket ${lib.escapeShellArg planSocket} \
               --omniroute-url ${lib.escapeShellArg omnirouteUrl} \
               --model Subagent \
-              --api-key-file ${lib.escapeShellArg enrichKeyFile}
+              --api-key-file ${lib.escapeShellArg enrichKeyFile} \
+              --write-context \
+              --timezone America/New_York \
+              --ha-url https://ha.finnrut.is \
+              --ha-token-file ${lib.escapeShellArg config.age.secrets.enrich-homeassistant.path} \
+              --ha-person person.finn \
+              --ha-geocoded sensor.nougat_geocoded_location \
+              --ha-activity sensor.nougat_activity \
+              --ha-focus binary_sensor.nougat_focus \
+              --ha-focus-name sensor.nougat_focus_name \
+              --ha-weather weather.openweathermap \
+              --geocode-url https://nominatim.openstreetmap.org \
+              --plex-server alexandria \
+              --lastfm-user Tunnelmaker
           '';
         in
         {
-          age.secrets.enrich-omniroute.file = enrichSecretFile;
+          age.secrets = {
+            enrich-omniroute.file = enrichSecretFile;
+            # The worker only sends GET requests with this shared token.
+            enrich-homeassistant.file = "${inputs.secrets}/iot/homeassistant-token.age";
+          };
 
           # One bounded pass on a timer: topic tags for settled Writing
           # entries plus capture-time schedule context, both owned by this
