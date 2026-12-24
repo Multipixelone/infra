@@ -1,0 +1,157 @@
+{
+  config,
+  inputs,
+  ...
+}:
+let
+  inherit (config.flake.meta.owner) username;
+  # Gate the whole worker on its pinned secret, as modules/link/honcho.nix
+  # gates Honcho: until commonplace/enrich-omniroute.age lands in nix-secrets,
+  # this module contributes nothing and Link keeps exactly today's
+  # configuration. The context and music workers stay in commonplace.nix.
+  enrichSecretFile = "${inputs.secrets}/commonplace/enrich-omniroute.age";
+  enrichEnabled = builtins.pathExists enrichSecretFile;
+in
+{
+  configurations.nixos.link.module =
+    { config, lib, ... }:
+    let
+      # The Today plan socket, from the same option the deployed Today service
+      # and the Private API use. Home Manager cannot read host options, so
+      # capture it here, at the NixOS module level, for the user unit below.
+      planSocket = config.services.commutecompass.today.socketPath;
+    in
+    lib.mkIf enrichEnabled {
+      assertions = [
+        {
+          assertion = config.services.commutecompass.today.enable;
+          message = "Commonplace enrich requires services.commutecompass.today.enable.";
+        }
+      ];
+
+      home-manager.users.${username} =
+        {
+          config,
+          lib,
+          pkgs,
+          ...
+        }:
+        let
+          # Runtime paths only, as in commonplace.nix: never copy the
+          # checkout or vault into the store.
+          vault = "${config.home.homeDirectory}/Documents/commonplace";
+          checkout = "${vault}/.commonplace";
+
+          # The context publisher's dependency stack plus YAML for entry
+          # frontmatter, under the same clean-Python discipline.
+          enrichDependencies = ps: [
+            ps.jsonschema
+            ps.pyyaml
+            ps.referencing
+            ps.rfc3339-validator
+          ];
+          enrichPython = pkgs.python3.withPackages enrichDependencies;
+          pythonEnvironment = ''
+            # Clear inherited paths before the Nix Python wrapper initializes its own.
+            unset PYTHONPATH NIX_PYTHONPATH NIX_PYTHONPREFIX NIX_PYTHONEXECUTABLE
+            export PYTHONTZPATH=${pkgs.tzdata}/share/zoneinfo
+            export XDG_CACHE_HOME=${lib.escapeShellArg config.xdg.cacheHome}
+          '';
+
+          # OmniRoute's loopback OpenAI-compatible endpoint, as in honcho.nix.
+          omnirouteUrl = "http://127.0.0.1:20128/v1";
+          # Home Manager agenix decrypts into XDG_RUNTIME_DIR/agenix.d/<gen>/
+          # and exposes each secret through the age.secretsDir symlinked
+          # directory (modules/security/secrets.nix). The leaf file at
+          # config.age.secrets.<name>.path is a regular 0400 file owned by
+          # this user, so the CLI's O_NOFOLLOW open (which only rejects a
+          # symlinked final component) works without a credential copy or
+          # LoadCredential indirection, and the key value never enters argv,
+          # the environment or the store.
+          enrichKeyFile = config.age.secrets.enrich-omniroute.path;
+          # The CLI defaults carry the settled policy: a ten-minute quiet
+          # period, at most sixteen entries per pass, a thirty-second model
+          # timeout per entry.
+          runEnrich = pkgs.writeShellScript "commonplace-enrich" ''
+            ${pythonEnvironment}
+            exec ${enrichPython}/bin/python3 -B -s -E -m commonplace enrich run \
+              --vault ${lib.escapeShellArg vault} \
+              --state "$STATE_DIRECTORY/enrich.db" \
+              --plan-socket ${lib.escapeShellArg planSocket} \
+              --omniroute-url ${lib.escapeShellArg omnirouteUrl} \
+              --model Subagent \
+              --api-key-file ${lib.escapeShellArg enrichKeyFile}
+          '';
+        in
+        {
+          age.secrets.enrich-omniroute.file = enrichSecretFile;
+
+          # One bounded pass on a timer: topic tags for settled Writing
+          # entries plus capture-time schedule context, both owned by this
+          # worker and reconciled through the intent journal in its state
+          # database. Plan and model outages degrade to per-source failures.
+          systemd.user.services.commonplace-enrich = {
+            Unit.Description = "Enrich private Commonplace Writing entries with topic tags and schedule context";
+            # Best-effort ordering only: agenix.service is a oneshot without
+            # RemainAfterExit, and a start before the key exists fails
+            # content-free and is retried on the next tick.
+            Unit.After = [ "agenix.service" ];
+            Service = {
+              Type = "oneshot";
+              WorkingDirectory = checkout;
+              ExecStart = toString runEnrich;
+              # Worst case is sixteen entries at the thirty-second model
+              # timeout each: eight minutes of model time alone. Keep four
+              # more for the scan, the per-entry re-reads and the guarded
+              # writes before systemd kills the whole cgroup.
+              TimeoutStartSec = "12m";
+              TimeoutStartFailureMode = "kill";
+              KillMode = "control-group";
+              StateDirectory = "commonplace-enrich";
+              StateDirectoryMode = "0700";
+              NoNewPrivileges = true;
+              # A user-manager PrivateUsers mapping keeps this user's own
+              # uid/gid identity (systemd maps root and the unit's own user
+              # to themselves and everything else to nobody), so the worker's
+              # effective-UID ownership checks and its O_DIRECTORY|O_NOFOLLOW
+              # walk from / still see the vault as this user owns it.
+              PrivateUsers = true;
+              # The state directory stays writable, and the vault's Writing
+              # tree is the only other writable path: the worker writes a
+              # hidden temporary file beside a note and renames it into
+              # place, so nothing else in the vault may be writable.
+              ProtectSystem = "strict";
+              # Strict alone leaves the separate /home mount writable in this
+              # user manager (checked on Link), so make it read-only explicitly.
+              ProtectHome = "read-only";
+              ReadWritePaths = [ "${vault}/Writing" ];
+              # AF_UNIX reaches the CommuteCompass plan socket; the model
+              # endpoint is loopback HTTP.
+              RestrictAddressFamilies = [
+                "AF_UNIX"
+                "AF_INET"
+                "AF_INET6"
+              ];
+              UMask = "0077";
+              # stdout is the JSON count report and stderr is content-free,
+              # so keep both in the journal for diagnosis; the context and
+              # music workers discard theirs instead.
+              StandardOutput = "journal";
+              StandardError = "journal";
+            };
+          };
+
+          systemd.user.timers.commonplace-enrich = {
+            Unit.Description = "Run one bounded Commonplace enrichment pass on login and every two minutes";
+            Timer = {
+              OnStartupSec = "1m";
+              OnUnitActiveSec = "2m";
+              AccuracySec = "1s";
+            };
+            # A slow pass can outlast the interval; systemd does not start a
+            # unit that is still active, so passes never overlap.
+            Install.WantedBy = [ "timers.target" ];
+          };
+        };
+    };
+}
