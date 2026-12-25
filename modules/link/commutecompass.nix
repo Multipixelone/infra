@@ -62,6 +62,10 @@ in
         createGroup = false;
         today.enable = true;
 
+        # Place notes in the Commonplace vault, read-only and checked before
+        # venuesFile. Keep this a string: the notes must not enter the store.
+        placesDir = "/home/tunnel/Documents/commonplace/Places";
+
         # Enable the wake/nap alarm with a runtime-only personal sound file
         # and a fixed ten-second volume ramp; pass other settings through.
         configFile = (pkgs.formats.toml { }).generate "commutecompass-config.toml" (
