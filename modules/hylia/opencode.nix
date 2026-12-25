@@ -9,6 +9,10 @@
         "/usr/bin/xcrun"
         "mcpbridge"
       ];
+      # RenderPreview can ignore its own timeout and never reply, e.g. for plain
+      # SwiftUI previews in a widget extension. OpenCode's default is 12 hours.
+      # This covers every Xcode tool; RunCodeSnippet alone defaults to 10 minutes.
+      timeout.execution = 660000;
     };
   };
 }
