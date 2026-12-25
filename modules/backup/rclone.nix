@@ -96,7 +96,9 @@
           tmp=$(mktemp -p "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}")
           trap 'shred -u "$tmp" 2>/dev/null || rm -f "$tmp"' EXIT
           $sudo cat "$conf" > "$tmp"
-          (cd "$secrets_repo" && EDITOR="cp $tmp" agenix -e "$age_file" -i "$HOME/.ssh/agenix")
+          rules="$secrets_repo/agenix-rules.nix"
+          [ -f "$rules" ] || rules="$secrets_repo/secrets.nix"
+          (cd "$secrets_repo" && AGENIX_RULES="$rules" EDITOR="cp $tmp" agenix -e "$age_file" -i "$HOME/.ssh/agenix")
 
           echo "==> done. To make it durable:"
           echo "    cd $secrets_repo && git add $age_file && git commit -m 'chore: rotate ${config.networking.hostName} rclone token' && git push"
