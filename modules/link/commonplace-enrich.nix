@@ -41,6 +41,11 @@ in
           # checkout or vault into the store.
           vault = "${config.home.homeDirectory}/Documents/commonplace";
           checkout = "${vault}/.commonplace";
+          # The one Beets library the music worker also reads, wired exactly
+          # as its --database argument: modules/media/beets.nix owns the path
+          # (Link's ~/.config/beets/library.db). Opened mode=ro for MusicBrainz
+          # IDs, so ProtectHome=read-only below is all the access it needs.
+          beetsLibrary = config.programs.beets.settings.library;
 
           # The context publisher's dependency stack plus YAML for entry
           # frontmatter, under the same clean-Python discipline.
@@ -97,7 +102,8 @@ in
               --ha-weather weather.openweathermap \
               --geocode-url https://nominatim.openstreetmap.org \
               --plex-server alexandria \
-              --lastfm-user Tunnelmaker
+              --lastfm-user Tunnelmaker \
+              --beets-library ${lib.escapeShellArg beetsLibrary}
           '';
         in
         {
