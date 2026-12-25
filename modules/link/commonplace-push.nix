@@ -77,6 +77,7 @@ in
           ]
           ++ ps.httpx.optional-dependencies.http2
           ++ ps.pyjwt.optional-dependencies.crypto
+          ++ ps.jsonschema.optional-dependencies.format
         );
       in
       lib.mkIf cfg.enable {
