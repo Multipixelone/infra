@@ -4,6 +4,8 @@ let
   # Flake-level, so one switch gates both the publication registry entry and
   # Link's unit. While false, neither the generated inventory nor Link changes.
   enabled = config.commonplace.privateApi.enable;
+  # The push service's own module grants the socket group and ordering.
+  inherit (config.commonplace) push;
   name = "commonplace-private-api";
   port = 8743;
 in
@@ -160,21 +162,27 @@ in
               # `-m` puts the working directory first on sys.path; -E/-s ignore
               # PYTHON* variables and user site-packages, -B writes no bytecode.
               WorkingDirectory = sourceRoot;
-              ExecStart = lib.escapeShellArgs [
-                "${python}/bin/python3"
-                "-B"
-                "-s"
-                "-E"
-                "-m"
-                "commonplace.private_api"
-                "--behind-local-proxy"
-                "--port"
-                (toString port)
-                "--state-dir"
-                stateDir
-                "--socket-path"
-                commute.today.socketPath
-              ];
+              ExecStart = lib.escapeShellArgs (
+                [
+                  "${python}/bin/python3"
+                  "-B"
+                  "-s"
+                  "-E"
+                  "-m"
+                  "commonplace.private_api"
+                  "--behind-local-proxy"
+                  "--port"
+                  (toString port)
+                  "--state-dir"
+                  stateDir
+                  "--socket-path"
+                  commute.today.socketPath
+                ]
+                ++ lib.optionals push.enable [
+                  "--push-socket"
+                  push.socketPath
+                ]
+              );
 
               # Keep secrets and CommuteCompass config/state out of view (/run/agenix
               # is a symlink into /run/agenix.d). The Today socket directory stays visible.
