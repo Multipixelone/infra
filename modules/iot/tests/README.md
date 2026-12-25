@@ -1,7 +1,7 @@
 # CommuteCompass offline regression tests
 
 These tests evaluate the real Nix contributors and import **Home Assistant
-2026.11.3** from the installed `finalPackage` wrapper. They do not run an HA
+2026.12.2** from the installed `finalPackage` wrapper. They do not run an HA
 server or daemon, load private commute settings, connect to devices, or deploy.
 The runtime lane merges `homeassistant.nix`, `commutecompass-alarm.nix`,
 `commutecompass-wake-window.nix`, `meds-reminder.nix` and `dashboard-home.nix` using `lib.evalModules`.
@@ -26,7 +26,7 @@ agent-run-long --label commute-test-package --timeout 5m -- \
 Set `HA_PACKAGE` and `NIXPKGS_SOURCE` to the returned `package` and `nixpkgs`
 paths and `HA_PYTHON` to the interpreter from that installed HA wrapper. The
 harness requires both the imported HA and nixpkgs' `home-assistant.version`
-to be `2026.11.3`. If the current pin no longer matches, report the mismatch;
+to be `2026.12.2`. If the current pin no longer matches, report the mismatch;
 do not substitute an old store path and claim a result for this checkout.
 
 ```sh

@@ -81,7 +81,7 @@ def capture(nixpkgs, *, bedroom=False):
                  else {})
               ];
             };
-            link = (import (ROOT + "/modules/link/commutecompass.nix") { inherit inputs; }).configurations.nixos.link.module {
+            link = (import (ROOT + "/modules/link/commutecompass.nix") { inherit inputs; config.flake.meta.owner.username = "tunnel"; }).configurations.nixos.link.module {
               pkgs = capture; inherit lib; config.age.secrets.commutecompass.path = "/unused-test-token";
             };
             cfg = merged.config;
@@ -612,7 +612,7 @@ def main():
     from homeassistant.const import __version__
 
     bedroom = bool(args.test) and all(t.startswith("test_bedroom_") for t in args.test)
-    assert __version__ == "2026.11.3", __version__
+    assert __version__ == "2026.12.2", __version__
     generated = capture(args.nixpkgs, bedroom=bedroom)
     assert generated["hassVersion"] == __version__
     print(f"HA {__version__}: {args.ha_package}")
