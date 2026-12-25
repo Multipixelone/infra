@@ -141,6 +141,13 @@
           // clipboardAliases;
           shellInit = fish-config;
           interactiveShellInit = ''
+            # A dropped ssh-agent forwarding socket leaves SSH_AUTH_SOCK
+            # pointing at nothing; ssh then blocks forever on a passphrase
+            # prompt (e.g. nix flake fetches of nix-secrets). Fall back to the
+            # systemd user ssh-agent socket (services.ssh-agent).
+            if set -q SSH_AUTH_SOCK; and not test -S $SSH_AUTH_SOCK; and test -S "$XDG_RUNTIME_DIR/ssh-agent"
+                set -gx SSH_AUTH_SOCK "$XDG_RUNTIME_DIR/ssh-agent"
+            end
             # set $EDITOR in fish
             set -gx EDITOR hx
             set -gx VISUAL hx
