@@ -17,10 +17,10 @@
     };
     "readwise" = buildMozillaXpiAddon {
       pname = "readwise";
-      version = "3.2.8";
+      version = "3.2.9";
       addonId = "{f7619bc3-ed22-44a3-83ad-e79a78416737}";
-      url = "https://addons.mozilla.org/firefox/downloads/file/5002835/readwise-3.2.8.xpi";
-      sha256 = "3b17340f34db3b6f048af9e6d4cbf6b19b27091d256a5b539a407eb0951f9ddf";
+      url = "https://addons.mozilla.org/firefox/downloads/file/5450426/readwise-3.2.9.xpi";
+      sha256 = "d2463ced3b3a8e99fc69b7f7e2b9b3b0512911becaaaaf88101c5fd022aa434b";
       meta = with lib;
       {
         homepage = "https://readwise.io";
@@ -41,10 +41,10 @@
     };
     "tree-style-tab" = buildMozillaXpiAddon {
       pname = "tree-style-tab";
-      version = "4.4.9";
+      version = "4.5.2";
       addonId = "treestyletab@piro.sakura.ne.jp";
-      url = "https://addons.mozilla.org/firefox/downloads/file/5072919/tree_style_tab-4.4.9.xpi";
-      sha256 = "6fa89f9228ecd5d61bebb38f38ba6851e24ee521d446525fba0b24a492e96984";
+      url = "https://addons.mozilla.org/firefox/downloads/file/5443892/tree_style_tab-4.5.2.xpi";
+      sha256 = "7c3b474779d6a9ccf5abf1ecd987fe96a911efd652f8c5ad9a3d6a0ea4845969";
       meta = with lib;
       {
         homepage = "https://github.com/piroor/treestyletab";
