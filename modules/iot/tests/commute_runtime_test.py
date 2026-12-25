@@ -4001,6 +4001,96 @@ def run_tests(generated, selected=(), excluded=()):
                         )
                         runtime.now += timedelta(minutes=10)
 
+        async def test_meds_needed_windows(self):
+            """Catch meds prompts outside their window, a reset that redisplays a
+            checked night, or a removed meds nag returning."""
+            from zoneinfo import ZoneInfo
+
+            from homeassistant.helpers.template import Template
+            from homeassistant.util import dt
+
+            self.assertEqual(
+                sorted(
+                    a["id"]
+                    for a in generated["automations"]
+                    if a.get("id", "").startswith("meds_")
+                ),
+                ["meds_daily_reset", "meds_morning_wake"],
+            )
+            (sensor,) = [
+                s
+                for block in generated["hass"]["template"]
+                for s in block.get("binary_sensor", [])
+                if s.get("unique_id") == "meds_needed"
+            ]
+            nyc = ZoneInfo("America/New_York")
+            morning = "input_boolean.morning_meds_taken"
+            night = "input_boolean.night_meds_taken"
+
+            async with Runtime(generated) as runtime:
+                runtime.stack.enter_context(patch.object(dt, "DEFAULT_TIME_ZONE", nyc))
+
+                def at(hour, minute, second=0):
+                    runtime.now = datetime(
+                        2026, 11, 4, hour, minute, second, tzinfo=nyc
+                    ).astimezone(UTC)
+
+                async def check_off(*entities):
+                    for entity in (morning, night):
+                        await runtime.hass.services.async_call(
+                            "input_boolean",
+                            "turn_on" if entity in entities else "turn_off",
+                            {"entity_id": entity},
+                            blocking=True,
+                        )
+
+                def assert_pending(expected):
+                    # Attributes may render as native booleans or as strings.
+                    state, morning_pending, night_pending = (
+                        str(Template(text, runtime.hass).async_render()).lower()
+                        for text in (
+                            sensor["state"],
+                            sensor["attributes"]["morning_pending"],
+                            sensor["attributes"]["night_pending"],
+                        )
+                    )
+                    self.assertEqual(
+                        (state, morning_pending, night_pending),
+                        (
+                            "on" if expected else "off",
+                            str(expected == "morning").lower(),
+                            str(expected == "night").lower(),
+                        ),
+                    )
+
+                await check_off()
+                for hour, minute, expected in (
+                    (2, 59, "night"),
+                    (3, 0, None),
+                    (3, 59, None),
+                    (4, 0, "morning"),
+                    (21, 59, "morning"),
+                    (22, 0, "night"),
+                ):
+                    with self.subTest(local=f"{hour:02}:{minute:02}"):
+                        at(hour, minute)
+                        assert_pending(expected)
+
+                with self.subTest("checked morning inside its window"):
+                    at(12, 0)
+                    await check_off(morning)
+                    assert_pending(None)
+
+                with self.subTest("checked night across the real 03:00 reset"):
+                    at(2, 59, 59)
+                    await check_off(morning, night)
+                    await runtime.attach({"meds_daily_reset"})
+                    assert_pending(None)
+                    await runtime.tick(1)
+                    self.assertEqual(runtime.state(morning), "off")
+                    self.assertEqual(runtime.state(night), "off")
+                    assert_pending(None)
+
         async def test_legacy_wake_utc_and_clear(self):
             async with Runtime(generated) as runtime:
                 await runtime.run(

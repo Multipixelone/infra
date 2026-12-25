@@ -477,14 +477,14 @@ _: {
         color = "{% set h = now().hour %}{{ 'amber' if h < 18 else 'deep-purple' }}";
       };
 
-      # Glanceable meds toggle: green check when taken, amber prompt otherwise.
+      # Glanceable meds toggle: green check when checked off, neutral otherwise.
       medToggle = entity: label: icon: {
         type = "custom:mushroom-template-card";
         inherit entity;
         primary = label;
-        secondary = "{{ 'Taken' if is_state('${entity}', 'on') else 'Not taken' }}";
+        secondary = "{{ 'Checked off' if is_state('${entity}', 'on') else 'Not checked off' }}";
         icon = "{{ 'mdi:check-circle' if is_state('${entity}', 'on') else '${icon}' }}";
-        icon_color = "{{ 'green' if is_state('${entity}', 'on') else 'orange' }}";
+        icon_color = "{{ 'green' if is_state('${entity}', 'on') else 'disabled' }}";
         tap_action.action = "toggle";
       };
 
@@ -556,15 +556,12 @@ _: {
           content = ''
             {% set morning = state_attr('binary_sensor.meds_needed', 'morning_pending') %}
             {% set night   = state_attr('binary_sensor.meds_needed', 'night_pending') %}
-            {% if morning and night %}
-            ## <ha-icon icon="mdi:alert-circle"></ha-icon> Morning & Night Meds
-            **Both** still need to be taken today.
-            {% elif morning %}
-            ## <ha-icon icon="mdi:alert-circle"></ha-icon> Morning Meds
-            Not taken yet today.
+            {% if morning %}
+            ## <ha-icon icon="mdi:alert-circle"></ha-icon> Morning meds
+            Not checked off yet.
             {% elif night %}
-            ## <ha-icon icon="mdi:alert-circle"></ha-icon> Night Meds
-            Not taken yet tonight.
+            ## <ha-icon icon="mdi:alert-circle"></ha-icon> Night meds
+            Not checked off yet.
             {% endif %}
           '';
         };
