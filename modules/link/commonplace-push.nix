@@ -73,6 +73,7 @@ in
           [
             ps.httpx
             ps.pyjwt
+            ps.jsonschema
           ]
           ++ ps.httpx.optional-dependencies.http2
           ++ ps.pyjwt.optional-dependencies.crypto
