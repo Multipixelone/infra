@@ -29,7 +29,10 @@
       };
       context = ''
         ## Rules
-        System config: Nix only in `/home/tunnel/Documents/Git/infra`. Read repo `CLAUDE.md` / `AGENTS.md` before edits.
+        System config: Nix only in `~/Documents/Git/infra` (Linux or macOS). Read repo `CLAUDE.md` / `AGENTS.md` before edits.
+
+        ## OpenSpec
+        Use OpenSpec only in repositories that opt in via `openspec/` or project instructions. Follow local guidance for substantial behavior or contract changes; skip routine fixes unless required. Never initialize a project without explicit approval.
 
         ## Web search
         Use `web_search` in `fast` mode for routine lookups. Choose `advanced` for multi-source comparisons, obscure issues, or when a refined fast search still lacks evidence. Use `web_fetch` for known URLs.
@@ -44,6 +47,12 @@
         On Linux and Darwin, load and use the `agent-run-long` skill before long builds, tests, or Nix validation. Invoke `agent-run-long --label NAME --timeout 30m -- COMMAND…` through the Bash tool with an outer timeout of at least `(inner seconds + 60) × 1000` milliseconds (30m: `1860000`). The helper owns logging, timing, status, excerpts, and cleanup; do not add wrappers. Keep full validation delegated to background validators; if unavailable, report the limitation.
       '';
     };
+
+    flake.modules.homeManager.desktop =
+      { pkgs, ... }:
+      {
+        home.packages = [ pkgs.openspec ];
+      };
 
     # Share MCP definitions across clients. Claude Code and Codex use their HM
     # integrations; opencode.nix renders native V2 servers from the same source.
