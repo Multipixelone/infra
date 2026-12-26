@@ -737,9 +737,9 @@
     "type": "git",
     "url": "ssh://git@github.com/Multipixelone/nix-secrets.git",
     "ref": "HEAD",
-    "rev": "5f0defce4032d1817d936052c45d34ddb0b3bf89",
-    "narHash": "sha256-Xdfto8rnjczlgULeYlzuBHJ7RJWeXLadS3xBXD4qP0s=",
-    "lastModified": 1798231265
+    "rev": "9a3952babe6b829c9a3db686700a88adcce03784",
+    "narHash": "sha256-YM43ut3sgcah//RKKBvkIse2eDiw+i0ouaROmM44bUk=",
+    "lastModified": 1798273325
   },
   "spicetify-nix": {
     "type": "github",
