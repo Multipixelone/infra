@@ -4,6 +4,28 @@
   inputs,
   ...
 }:
+let
+  mkContext = includeOpenSpec: ''
+    ## Rules
+    System config: Nix only in `~/Documents/Git/infra` (Linux or macOS). Read repo `CLAUDE.md` / `AGENTS.md` before edits.
+
+    ${lib.optionalString includeOpenSpec ''
+      ## OpenSpec
+      Use OpenSpec only in repositories that opt in via `openspec/` or project instructions. Follow local guidance for substantial behavior or contract changes; skip routine fixes unless required. Never initialize a project without explicit approval.
+
+    ''}## Web search
+    Use `web_search` in `fast` mode for routine lookups. Choose `advanced` for multi-source comparisons, obscure issues, or when a refined fast search still lacks evidence. Use `web_fetch` for known URLs.
+
+    ## Commits
+    Always use Conventional Commits: `type(scope): imperative summary`. Types: feat/fix/refactor/perf/docs/test/build/ci/chore/revert. Add a scope when useful (host/module); lowercase summary, no trailing period, header ≤72 characters. Explain why in the body when non-obvious; mark breaking changes with `!` and/or `BREAKING CHANGE:`. One logical change per commit.
+
+    ## Env
+    Nix-managed NixOS+HM. Shell-scripts: prefer fish (no bash syntax). Terminal: foot+zellij. Agent shell tools may differ from `$SHELL`; use the tool's actual interpreter. If a dev-shell load is needed, run `direnv exec . COMMAND` from the repo root; keep stderr visible. Inherited environment variables do not prove freshness.
+
+    ## Long builds and tests (Linux and Darwin)
+    On Linux and Darwin, load and use the `agent-run-long` skill before long builds, tests, or Nix validation. Invoke `agent-run-long --label NAME --timeout 30m -- COMMAND…` through the Bash tool with an outer timeout of at least `(inner seconds + 60) × 1000` milliseconds (30m: `1860000`). The helper owns logging, timing, status, excerpts, and cleanup; do not add wrappers. Keep full validation delegated to background validators; if unavailable, report the limitation.
+  '';
+in
 {
   config.tack.inputs = {
     mcp-servers-nix = {
@@ -27,25 +49,9 @@
         path = rootPath + /docs/skills;
         name = "infra-skills";
       };
-      context = ''
-        ## Rules
-        System config: Nix only in `~/Documents/Git/infra` (Linux or macOS). Read repo `CLAUDE.md` / `AGENTS.md` before edits.
-
-        ## OpenSpec
-        Use OpenSpec only in repositories that opt in via `openspec/` or project instructions. Follow local guidance for substantial behavior or contract changes; skip routine fixes unless required. Never initialize a project without explicit approval.
-
-        ## Web search
-        Use `web_search` in `fast` mode for routine lookups. Choose `advanced` for multi-source comparisons, obscure issues, or when a refined fast search still lacks evidence. Use `web_fetch` for known URLs.
-
-        ## Commits
-        Always use Conventional Commits: `type(scope): imperative summary`. Types: feat/fix/refactor/perf/docs/test/build/ci/chore/revert. Add a scope when useful (host/module); lowercase summary, no trailing period, header ≤72 characters. Explain why in the body when non-obvious; mark breaking changes with `!` and/or `BREAKING CHANGE:`. One logical change per commit.
-
-        ## Env
-        Nix-managed NixOS+HM. Shell-scripts: prefer fish (no bash syntax). Terminal: foot+zellij. Agent shell tools may differ from `$SHELL`; use the tool's actual interpreter. If a dev-shell load is needed, run `direnv exec . COMMAND` from the repo root; keep stderr visible. Inherited environment variables do not prove freshness.
-
-        ## Long builds and tests (Linux and Darwin)
-        On Linux and Darwin, load and use the `agent-run-long` skill before long builds, tests, or Nix validation. Invoke `agent-run-long --label NAME --timeout 30m -- COMMAND…` through the Bash tool with an outer timeout of at least `(inner seconds + 60) × 1000` milliseconds (30m: `1860000`). The helper owns logging, timing, status, excerpts, and cleanup; do not add wrappers. Keep full validation delegated to background validators; if unavailable, report the limitation.
-      '';
+      context = mkContext true;
+      # OpenCode injects the role-specific guidance at runtime.
+      opencodeContext = mkContext false;
     };
 
     flake.modules.homeManager.desktop =

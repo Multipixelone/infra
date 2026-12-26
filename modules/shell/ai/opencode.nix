@@ -55,6 +55,8 @@
           counselor-gamma = "omniroute/Counselor Gamma";
         };
 
+        openSpec = import ./prompts/_openspec.nix;
+
         # Role definitions are model-agnostic. Reasoning variants live in the
         # preset assignment.
         roles = {
@@ -78,6 +80,7 @@
             skills = [
               "infra-navigation"
               "nix"
+              "openspec-explore"
             ];
             mcps = [
               "nixos"
@@ -465,7 +468,7 @@
           enable = true;
           package = pkgs.opencode;
           enableMcpIntegration = false;
-          inherit (aiConfig) context;
+          context = aiConfig.opencodeContext;
           agents = if aiConfig.agentsDir == null then { } else aiConfig.agentsDir;
           skills = aiConfig.skillsDir;
           settings = {
@@ -492,6 +495,10 @@
             plugins = [
               "@tarquinen/opencode-dcp@${dcpVersion}"
               "oh-my-opencode-slim@${omoVersion}"
+              {
+                package = "${pkgs.writeTextDir "server.js" (builtins.readFile ./openspec-context.mjs)}";
+                options.prompts = openSpec;
+              }
             ];
             policies = [
               {
