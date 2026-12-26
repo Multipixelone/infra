@@ -72,11 +72,26 @@ in
         sourceRoot = "${runtimeDir}/src";
         stateDir = "/var/lib/${name}";
 
-        python = pkgs.python3.withPackages (ps: [
+        home = config.home-manager.users.${username};
+        beets = home.programs.beets.settings;
+        albums = "commonplace-albums";
+        albumsSocket = "/run/${albums}/search.sock";
+        albumsSource = "/run/${albums}/src";
+
+        dependencies = ps: [
           ps.jsonschema
           ps.referencing
           ps.rfc3339-validator
-        ]);
+        ];
+        python = pkgs.python3.withPackages dependencies;
+        albumsPython = pkgs.python3.withPackages (
+          ps:
+          dependencies ps
+          ++ [
+            ps.pillow
+            ps.plexapi
+          ]
+        );
       in
       {
         config = lib.mkIf enabled {
@@ -120,11 +135,111 @@ in
             );
           };
 
+          systemd.services.${albums} = {
+            description = "Commonplace album search for the Private API";
+            after = [ "network.target" ];
+            environment.PLEXAPI_LOG_PATH = "";
+            serviceConfig = {
+              Type = "exec";
+              User = username;
+              Group = name;
+              RuntimeDirectory = albums;
+              RuntimeDirectoryMode = "0750";
+              UMask = "0077";
+              # The lingering user's agenix activation can finish after boot.
+              Restart = "on-failure";
+              RestartSec = "30s";
+              TimeoutStopSec = "25s";
+              StandardOutput = "null";
+              StandardError = "null";
+              LimitCORE = 0;
+
+              # Link's HM path is absolute (~/.secrets/plexapi). PID 1 reads it
+              # before hiding home and /run/user. Restart after secret rotation
+              # to refresh both the credential snapshot and cached Plex session.
+              LoadCredential = "plexapi:${home.age.secrets.plexapi.path}";
+              Environment = "PLEXAPI_CONFIG_PATH=%d/plexapi";
+              ProtectHome = "tmpfs";
+              BindReadOnlyPaths = [
+                "${checkout}/commonplace:${albumsSource}/commonplace"
+                "${checkout}/contracts:${albumsSource}/contracts"
+                # Keep live replacements, locks and SQLite sidecars visible.
+                (dirOf beets.library)
+              ];
+              ReadOnlyPaths = [ beets.directory ];
+              InaccessiblePaths = [
+                "-/run/agenix.d"
+                "-/run/keys"
+                "-/etc/commutecompass"
+                "-${commute.dataDir}"
+                "-${stateDir}"
+                "-${runtimeDir}"
+              ];
+              WorkingDirectory = albumsSource;
+              ExecStart = lib.escapeShellArgs [
+                "${albumsPython}/bin/python3"
+                "-B"
+                "-s"
+                "-E"
+                "-m"
+                "commonplace.private_api.albums_helper"
+                "--socket"
+                albumsSocket
+                "--peer-group"
+                name
+                "--beets-database"
+                beets.library
+                "--music-root"
+                beets.directory
+                "--plex-server"
+                "alexandria"
+              ];
+
+              # Plex requires outbound IP; the only listener is the Unix socket.
+              RestrictAddressFamilies = [
+                "AF_UNIX"
+                "AF_INET"
+                "AF_INET6"
+              ];
+              SocketBindDeny = "any";
+              NoNewPrivileges = true;
+              CapabilityBoundingSet = [ "" ];
+              AmbientCapabilities = [ "" ];
+              ProtectSystem = "strict";
+              PrivateTmp = true;
+              PrivateDevices = true;
+              PrivateIPC = true;
+              ProtectProc = "invisible";
+              ProcSubset = "pid";
+              ProtectClock = true;
+              ProtectHostname = true;
+              ProtectKernelTunables = true;
+              ProtectKernelModules = true;
+              ProtectKernelLogs = true;
+              ProtectControlGroups = true;
+              RestrictNamespaces = true;
+              RestrictRealtime = true;
+              RestrictSUIDSGID = true;
+              LockPersonality = true;
+              MemoryDenyWriteExecute = true;
+              SystemCallArchitectures = "native";
+              SystemCallFilter = [
+                "@system-service"
+                "~@privileged @resources"
+              ];
+              MemoryMax = "512M";
+              TasksMax = 32;
+            };
+          };
+
           systemd.services.${name} = {
             description = "Commonplace Private API v1 (loopback backend for private publication)";
             wantedBy = [ "multi-user.target" ];
             # Upstream unavailability is tolerated and retried every 30 seconds.
-            wants = [ "commutecompass-today.service" ];
+            wants = [
+              "commutecompass-today.service"
+              "${albums}.service"
+            ];
             after = [
               "network.target"
               "commutecompass-today.service"
@@ -177,6 +292,8 @@ in
                   stateDir
                   "--socket-path"
                   commute.today.socketPath
+                  "--albums-socket"
+                  albumsSocket
                 ]
                 ++ lib.optionals push.enable [
                   "--push-socket"
