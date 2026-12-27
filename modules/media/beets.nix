@@ -635,7 +635,9 @@ in
               Environment = [
                 "PLEXAPI_CONFIG_PATH=${hmArgs.config.age.secrets."plexapi".path}"
               ];
-              ExecStart = lib.getExe inputs.playlist-download.packages.${pkgs.stdenv.hostPlatform.system}.default;
+              ExecStart = lib.getExe (
+                withSystem pkgs.stdenv.hostPlatform.system (psArgs: psArgs.config.packages.playlist-download)
+              );
             };
           };
           explo-beets-import = {

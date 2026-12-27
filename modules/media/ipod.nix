@@ -37,8 +37,18 @@
           "--checkers"
           "2"
         ];
+        # Upstream installs standalone scripts without dist-info metadata.
+        skipPythonMetadataCheck =
+          package:
+          package.overrideAttrs {
+            dontCheckPythonMetadata = true;
+          };
       in
       {
+        packages.playlist-download =
+          skipPythonMetadataCheck
+            inputs.playlist-download.packages.${system}.default;
+        packages.rb-scrob = skipPythonMetadataCheck inputs.playlist-download.packages.${system}.rb-scrob;
         packages.ipod-sync-inner = pkgs.writers.writeFishBin "ipod-sync-inner" ''
           set -l rclone_args ${lib.concatStringsSep " " rclone-base-opts}
 
@@ -61,7 +71,7 @@
           ${lib.getExe' pkgs.systemd "systemctl"} --user start --wait transcode-music playlist-downloader; or fail "transcode/playlist services failed"
 
           if test -f "$IPOD_DIR/.rockbox/playback.log"; and command -q rb-scrobbler
-            set -l LOG_FILE (${lib.getExe inputs.playlist-download.packages.${system}.rb-scrob})
+            set -l LOG_FILE (${lib.getExe config.packages.rb-scrob})
             if not rb-scrobbler -f "$LOG_FILE"
               echo "Warning: scrobble failed, continuing sync..." >&2
             end
@@ -111,7 +121,10 @@
       # ipod-sync starts transcode-music and playlist-downloader, which only
       # Link's homeManager.beets defines; other media hosts keep the rest.
       isLink = (osConfig.networking.hostName or "") == hosts.link.hostName;
-      playlist-download = inputs.playlist-download.packages.${pkgs.stdenv.hostPlatform.system};
+      inherit (withSystem pkgs.stdenv.hostPlatform.system (psArgs: psArgs.config.packages))
+        playlist-download
+        rb-scrob
+        ;
       # wrap secret into lastfm scrobbler
       lastfm-wrapped = pkgs.writeShellScriptBin "rb-scrobbler" ''
         set -o allexport
@@ -151,8 +164,8 @@
         IPOD_DIR = "/run/media/${config.flake.meta.owner.username}/FINNR_S IPO";
       };
       home.packages = [
-        playlist-download.default
-        playlist-download.rb-scrob
+        playlist-download
+        rb-scrob
 
         lastfm-wrapped
         rockbox-database
