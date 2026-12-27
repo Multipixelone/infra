@@ -29,7 +29,7 @@
         aiConfig = config.flake.aiConfig;
         # Keep npm plugin and schema versions together, not in installers that
         # would overwrite Home Manager-managed files.
-        omoVersion = "3.0.9";
+        omoVersion = "3.0.11";
         dcpVersion = "3.2.1";
         visualCacheVersion = "1.7.5";
         debtmap = pkgs.callPackage ../../../pkgs/debtmap { };
@@ -219,11 +219,6 @@
           orchestratorPrompt = ''
             @janitor — delegate only when the user explicitly asks to use Janitor or expressly requests the Debtmap cleanup loop. Pass the user's scope and constraints. Do not delegate routine refactoring, code review, or general technical-debt requests to Janitor.
           '';
-          # Direct edit worker: disable nested delegation and code-mode execution.
-          permission = {
-            task = "deny";
-            execute = "deny";
-          };
         };
 
         # Locally maintained fork of marketplace package alvin/validator@1.0.1
@@ -235,13 +230,6 @@
           orchestratorPrompt = ''
             @validator — runs established builds, tests, lint, typechecks, and Nix validation; owns every `agent-run-long` task and returns PASS/FAIL/BLOCKED with commands, exit codes, excerpts, and log paths. Delegate: each independent long-running build, test, or CI validation lane to a separate background validator with non-overlapping scopes (serialize overlaps); the final required checks after writers are reconciled. Don't: trivial short checks that another agent is explicitly permitted to run without agent-run-long, writing or fixing tests or code, coverage/architecture/visual review.
           '';
-          # Execution-only: shell + read, no file mutation.
-          permission = {
-            edit = "deny";
-            write = "deny";
-            apply_patch = "deny";
-            ast_grep_replace = "deny";
-          };
         };
 
         # Locally authored selective test author. Edit permissions are coarse;
@@ -252,12 +240,6 @@
           orchestratorPrompt = ''
             @tester — assesses existing coverage and authors only worthwhile tests, fixtures, and test-only helpers. Delegate the behavior/specification, changed scope, and non-overlapping write ownership; delegation authorizes test writing without approval per test. Accept an evidence-backed “no new tests.” Assign narrow check wiring explicitly or leave it to fixer. Production fixes belong to fixer; every agent-run-long task, build, Nix validation, VM/runtime run, and long/full check belongs to a background validator after relevant writers are reconciled. Tiny local test iteration requires explicit delegation and repository-policy permission. Don't: coverage quotas, redundant tests, implementation mirrors, blanket snapshots, new frameworks, or making tests accommodate implementation bugs.
           '';
-          permission = {
-            edit = "allow";
-            write = "allow";
-            apply_patch = "allow";
-            ast_grep_replace = "allow";
-          };
         };
 
         # Locally authored read-only investigator for Nix and service
@@ -268,43 +250,16 @@
           orchestratorPrompt = ''
             @diagnostician — investigates Nix evaluation/build/activation failures and service/runtime incidents using scoped read-only evidence. Delegate: CI/Nix check failures; unexplained service failures; firing infrastructure alerts. Supply the known error/logs, target/installable/unit, relevant revision/tree state, and authorized host/environment/time window where applicable. Returns facts, hypotheses, owning paths, and the smallest discriminating probe. Don't: routine repo mapping (@explorer), architecture decisions or difficult synthesis after evidence collection (@oracle), implementation (@fixer), or build/test/long-reproduction execution (background @validator). No deployment, restart, or debugger attachment. The orchestrator owns execution and repair handoffs.
           '';
-          permission = {
-            bash = "allow";
-            edit = "deny";
-            write = "deny";
-            apply_patch = "deny";
-            ast_grep_replace = "deny";
-          };
         };
 
         # Documentation writer: read + file edits only, no shell, delegation,
-        # or code-mode execution. The plugin maps bash to shell+bash and task
-        # to subagent; host permission rules still merge on top.
+        # or code-mode execution (enforced in agentPermissions below).
         customAgents.documenter = {
           description = "Reconciles substantial project documentation, runbooks, and multi-file guides against source, configuration, and tests.";
           prompt = builtins.readFile ./prompts/documenter.md;
           orchestratorPrompt = ''
             @documenter — delegate substantial source-to-doc reconciliation, operational runbooks, architecture/migration guides, or coordinated documentation updates, including literal prose in existing generated-doc sources. Pass the requested outcome, scope/file constraints, non-overlapping file ownership, known evidence, and open questions; serialize edits to shared mixed Nix files with other writers. It can inspect local sources without a complete dossier. Keep short corrections or summaries already supported by your context in the orchestrator. Do not delegate implementation changes, generated-output edits, source comments/docstrings, or agent-policy/routing changes. Route required source wiring and regeneration to fixer, and checks to validator.
           '';
-          permission = {
-            "*" = "deny";
-            # Validators keep evidence outside the repository in private run dirs.
-            external_directory = {
-              "*" = "deny";
-              "/tmp/opencode/*" = "allow";
-            };
-            read = "allow";
-            glob = "allow";
-            grep = "allow";
-            ast_grep_search = "allow";
-            edit = "allow";
-            write = "allow";
-            apply_patch = "allow";
-            bash = "deny";
-            task = "deny";
-            execute = "deny";
-            ast_grep_replace = "deny";
-          };
         };
 
         customAgents.secrets = {
@@ -314,19 +269,85 @@
           orchestratorPrompt = ''
             @secrets — owns agenix recipient rules, safe new generated secrets, and patch-ready NixOS/Home Manager secret wiring. Delegate secret creation, recipient changes, supplied-credential/rotation guidance, and agenix failures with consumer scope and non-secret facts only. Never pass plaintext credentials or private keys. Existing payload edits and rekeying remain user-only; infra edits belong to fixer.
           '';
-          # OMO 3.0.7 accepts legacy maps, not core v2 rule arrays. Its server
-          # adapter preserves resource order and maps bash to shell + bash;
-          # core write/edit/patch tools all check the edit action.
-          permission = {
-            edit = {
-              "*" = "deny";
-              "/home/tunnel/Documents/Git/nix-secrets/secrets.nix" = "allow";
-            };
-            ast_grep_replace = "deny";
-            bash = "ask";
-            webfetch = "deny";
-            websearch = "deny";
-          };
+        };
+
+        # ── Native agent permissions ────────────────────────────────────
+
+        # Darwin's TMPDIR uses /var, while OpenCode canonicalizes it to /private/var.
+        runDirPermissions = lib.optionals pkgs.stdenv.hostPlatform.isDarwin (
+          map (root: rule "external_directory" "${root}/folders/*/T/opencode/agent-run-long.*" "allow") [
+            "/var"
+            "/private/var"
+          ]
+        );
+
+        rule = action: resource: effect: { inherit action resource effect; };
+        rules = effect: map (action: rule action "*" effect);
+
+        # OpenCode appends these after OMO's defaults and the global rules; the
+        # last match wins, so order matters. Native actions are not aliased:
+        # deny both shell and bash, and use subagent rather than task.
+        agentPermissions = {
+          # Direct edit worker: disable nested delegation and code-mode execution.
+          janitor = rules "deny" [
+            "subagent"
+            "execute"
+          ];
+          # Execution-only: shell + read, no file mutation.
+          validator = rules "deny" [
+            "edit"
+            "write"
+            "apply_patch"
+            "ast_grep_replace"
+          ];
+          tester = rules "allow" [
+            "edit"
+            "write"
+            "apply_patch"
+            "ast_grep_replace"
+          ];
+          diagnostician =
+            rules "allow" [
+              "shell"
+              "bash"
+            ]
+            ++ rules "deny" [
+              "edit"
+              "write"
+              "apply_patch"
+              "ast_grep_replace"
+            ];
+          documenter =
+            # The wildcard must stay first. It also covers shell, bash,
+            # subagent, execute, and ast_grep_replace.
+            rules "deny" [ "*" ]
+            ++ rules "allow" [
+              "read"
+              "glob"
+              "grep"
+              "ast_grep_search"
+              "edit"
+              "write"
+              "apply_patch"
+            ]
+            # Validators keep evidence outside the repository in private run
+            # dirs. Repeat the global allowances the wildcard would override.
+            ++ [ (rule "external_directory" "/tmp/opencode/*" "allow") ]
+            ++ runDirPermissions;
+          secrets = [
+            # Core write/edit/patch tools all check the edit action.
+            (rule "edit" "*" "deny")
+            (rule "edit" "/home/tunnel/Documents/Git/nix-secrets/secrets.nix" "allow")
+          ]
+          ++ rules "ask" [
+            "shell"
+            "bash"
+          ]
+          ++ rules "deny" [
+            "ast_grep_replace"
+            "webfetch"
+            "websearch"
+          ];
         };
 
         # Render shared MCP definitions directly into native OpenCode V2 shape.
@@ -438,8 +459,6 @@
           council = councilConfig;
           fallback = fallbackConfig;
           agents = customAgents;
-          # Disable OMO's duplicate code-search MCP; use shared grep_app instead.
-          disabled_mcps = [ "gh_grep" ];
           # Enable observer agent (disabled by default upstream).
           disabled_agents = [ ];
           presets.omniroute.agents = presetOmniroute;
@@ -511,6 +530,12 @@
                 resource = "omniroute";
                 effect = "allow";
               }
+              # Disable OMO's duplicate code-search MCP; use shared grep_app instead.
+              {
+                action = "mcp.use";
+                resource = "gh_grep";
+                effect = "deny";
+              }
             ];
             # Store the gateway API key with OpenCode's /connect flow, outside
             # the Nix store. See OmniRoute's OpenCode integration guide:
@@ -552,20 +577,8 @@
             };
             model = models.kestral;
             update = "disable";
-            # Darwin's TMPDIR uses /var, while OpenCode canonicalizes it to /private/var.
-            permissions = lib.optionals pkgs.stdenv.hostPlatform.isDarwin (
-              map
-                (root: {
-                  action = "external_directory";
-                  resource = "${root}/folders/*/T/opencode/agent-run-long.*";
-                  effect = "allow";
-                })
-                [
-                  "/var"
-                  "/private/var"
-                ]
-            );
-            agents = {
+            permissions = runDirPermissions;
+            agents = lib.mapAttrs (_: permissions: { inherit permissions; }) agentPermissions // {
               title.model = models.subagent;
               build.permissions = [
                 {
