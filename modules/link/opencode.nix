@@ -53,17 +53,48 @@ in
         type = lib.types.package;
         internal = true;
         readOnly = true;
-        default = pkgs.opencode.overrideAttrs (old: {
-          # Place only the shared daemon in the slice; the scope execs the
-          # daemon in place with its inherited environment and native lifecycle.
-          # The bind flags override service.json, which stays mutable because
-          # OpenCode keeps its generated password there.
-          postPatch = (old.postPatch or "") + ''
-            substituteInPlace packages/cli/src/services/service-config.ts \
-              --replace-fail 'command: [...selfCommand(), "serve", "--service"],' \
-              'command: ["${lib.getExe' pkgs.systemd "systemd-run"}", "--user", "--scope", "--slice=ai.slice", "--quiet", "--collect", "--", ...selfCommand(), "serve", "--service", "--hostname", "${hostname}", "--port", "${toString port}"],'
-          '';
-        });
+        default = pkgs.opencode.overrideAttrs (
+          old:
+          let
+            # nixpkgs builds without the web UI (NixOS/nixpkgs#607511), so take
+            # its assets from the matching official release. The version in the
+            # name gives each release its own store path: an upgrade fails on the
+            # hash below instead of silently reusing the previous assets.
+            release = pkgs.fetchurl {
+              name = "opencode-linux-x64-${old.version}.tar.gz";
+              url = "https://github.com/anomalyco/opencode/releases/download/v${old.version}/opencode-linux-x64.tar.gz";
+              hash = "sha256-Uoyo8x4SYKwS46GJgidjf+xSVP0ChvC1bb50C4uochc=";
+            };
+            # The release executable is only read as data, never run.
+            webAssets =
+              pkgs.runCommand "opencode-web-assets-${old.version}" { nativeBuildInputs = [ pkgs.nodejs ]; }
+                ''
+                  tar -xzOf ${release} opencode > opencode.bin
+                  node ${./opencode-web-assets.mjs} opencode.bin "$out"
+                '';
+          in
+          {
+            # Build-time only: the build embeds these assets in the executable.
+            env = old.env // {
+              OPENCODE_WEB_DIR = webAssets;
+            };
+
+            # Place only the shared daemon in the slice; the scope execs the
+            # daemon in place with its inherited environment and native lifecycle.
+            # The bind flags override service.json, which stays mutable because
+            # OpenCode keeps its generated password there.
+            postPatch = (old.postPatch or "") + ''
+              substituteInPlace packages/cli/src/services/service-config.ts \
+                --replace-fail 'command: [...selfCommand(), "serve", "--service"],' \
+                'command: ["${lib.getExe' pkgs.systemd "systemd-run"}", "--user", "--scope", "--slice=ai.slice", "--quiet", "--collect", "--", ...selfCommand(), "serve", "--service", "--hostname", "${hostname}", "--port", "${toString port}"],'
+
+              # nixpkgs' buildPhase hardcodes --skip-web-ui.
+              substituteInPlace packages/cli/script/build.ts \
+                --replace-fail 'const skipWebUi = process.argv.includes("--skip-web-ui")' \
+                'const skipWebUi = false'
+            '';
+          }
+        );
       };
 
       config = {
