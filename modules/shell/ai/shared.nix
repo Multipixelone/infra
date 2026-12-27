@@ -66,10 +66,7 @@ in
       { pkgs, ... }@hmArgs:
       {
         imports = [ inputs.mcp-servers-nix.homeManagerModules.default ];
-        home.packages = [
-          pkgs.ast-grep
-          pkgs.fastmod
-        ];
+        home.packages = [ pkgs.ast-grep ];
         # Holds PARALLEL_API_KEY, consumed by the websearch MCP server below and
         # by opencode.nix's fish exporter. The ciphertext is still filed under the
         # old ai/tavily.age name in the secrets repo -- websearch moved from Tavily
