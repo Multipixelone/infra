@@ -2,7 +2,7 @@
 {
   tack.inputs = {
     nixpkgs = {
-      url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
+      url = "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.zst";
       group = "nix-foundation";
     };
   };

@@ -55,7 +55,7 @@
     "nixos-facter-modules": "git+https://github.com/numtide/nixos-facter-modules.git",
     "nixos-generators": "github:nix-community/nixos-generators",
     "nixos-wsl": "github:nix-community/NixOS-WSL/main",
-    "nixpkgs": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst",
+    "nixpkgs": "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.zst",
     "nixpkgs-mine": "github:Multipixelone/nixpkgs/init-soundshow",
     "nixpkgs-stable": "github:nixos/nixpkgs/nixos-25.05",
     "nixpkgs-zotero": "github:nixos/nixpkgs?rev=c27cdad491a991b11ed731760aa2ef8db0cb0410",
@@ -613,10 +613,10 @@
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://releases.nixos.org/nixos/unstable/nixos-27.05pre1152056.08188e722768/nixexprs.tar.zst?lastModified=1798271609&rev=08188e72276848880a783b2a36619fe3766f3173",
-    "rev": "08188e72276848880a783b2a36619fe3766f3173",
-    "narHash": "sha256-ImXzMF0uU8QIoXfKlrcpfTsa22ICVBPxGHyh2TgRhAQ=",
-    "lastModified": 1798271609
+    "url": "https://releases.nixos.org/nixos/unstable-small/nixos-27.05pre1152530.237243f9ec85/nixexprs.tar.zst?lastModified=1798319334&rev=237243f9ec85d7912548d6419127433a1f81afc8",
+    "rev": "237243f9ec85d7912548d6419127433a1f81afc8",
+    "narHash": "sha256-TpjL61dc6J4lsLbTKOY+lGAlYZwzYpRUP2Ew48duSvw=",
+    "lastModified": 1798319334
   },
   "nixpkgs-mine": {
     "type": "github",

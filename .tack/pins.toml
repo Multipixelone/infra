@@ -280,7 +280,7 @@ group = "platform-hardware"
 follows = { "flake-compat" = "flake-compat", "nixpkgs" = "nixpkgs" }
 
 [inputs.nixpkgs]
-url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst"
+url = "https://channels.nixos.org/nixos-unstable-small/nixexprs.tar.zst"
 group = "nix-foundation"
 
 [inputs.nixpkgs-mine]
