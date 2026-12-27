@@ -12,6 +12,8 @@ buildPythonApplication {
     hash = "sha256-LtKUnTPeQMEh3wRTmTs7nBRCoXR063PRf5PGDH9An5Y=";
   };
   pyproject = false;
+  # Only main.py is installed; there is no distribution metadata to check.
+  dontCheckPythonMetadata = true;
 
   installPhase = ''
     install -Dm755 main.py $out/bin/slskd-stats
