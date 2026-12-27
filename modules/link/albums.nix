@@ -88,6 +88,12 @@ let
             proxy_set_header Host 127.0.0.1:8765;
             proxy_set_header Origin $album_graph_query_origin;
             proxy_set_header Connection "";
+            # Deliberately withhold the inherited forwarding headers.
+            proxy_set_header X-Real-IP "";
+            proxy_set_header X-Forwarded-For "";
+            proxy_set_header X-Forwarded-Proto "";
+            proxy_set_header X-Forwarded-Host "";
+            proxy_set_header X-Forwarded-Server "";
           '';
       };
     };
