@@ -31,6 +31,15 @@
         })
       ];
     })
+    # gifski's bindgen 0.64 emits an opaque AVFormatContext with Clang 23.
+    # Keep video support and use the previous Clang for binding generation only.
+    (_final: prev: {
+      gifski = prev.gifski.override {
+        rustPlatform = prev.rustPlatform // {
+          bindgenHook = prev.rustPlatform.bindgenHook.override { clang = prev.llvmPackages_21.clang; };
+        };
+      };
+    })
     # LedFx's pytest server imports PortAudio during effects discovery. Give
     # the sandbox a virtual device as in upstream CI, not the host audio stack.
     (_final: prev: {
