@@ -45,6 +45,10 @@
               + prev.lib.optionalString (old.version == "3.4.7") ''
                 substituteInPlace tests/server/auth/test_oauth_proxy_storage.py \
                   --replace-fail '"client_id": "structured-client",' '"issuer": None, "client_id": "structured-client",'
+                # Python can reuse object IDs between stateless requests.
+                substituteInPlace tests/server/providers/proxy/test_stateful_proxy_client.py \
+                  --replace-fail 'states: dict[int, int]' 'states: dict[str, int]' \
+                  --replace-fail 'id(context.session)' 'context.session_id'
               '';
           });
           # Flask-WTF 1.3.0 works with WTForms 3.2; backport nixpkgs' removal of the broken flag.
