@@ -5,7 +5,7 @@
   plexapi,
 }:
 buildPythonApplication {
-  pname = "listen";
+  pname = "listen-queue";
   version = "0.1.0";
   pyproject = true;
   src = ./.;
