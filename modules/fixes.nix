@@ -80,6 +80,23 @@
     # the sandbox a virtual device as in upstream CI, not the host audio stack.
     (_final: prev: {
       ledfx = prev.ledfx.overridePythonAttrs (old: {
+        # LedFx 2.2.1 requires aiosendspin >=9.1.1,<9.2.0. Version 14
+        # removed SessionUpdateMetadata; keep the older API local to LedFx.
+        dependencies =
+          let
+            inherit (prev.python3.pkgs) aiosendspin orjson;
+            sendspin9 = aiosendspin.overridePythonAttrs (args: {
+              version = "9.1.1";
+              src = prev.fetchFromGitHub {
+                owner = "Sendspin";
+                repo = "aiosendspin";
+                tag = "9.1.1";
+                hash = "sha256-ZWYUmiAhxzb/B4lRPuEe35tCeuO5tduZXCg6FpW8PlU=";
+              };
+              dependencies = args.dependencies ++ [ orjson ];
+            });
+          in
+          map (dep: if dep == aiosendspin then sendspin9 else dep) old.dependencies;
         preCheck = (old.preCheck or "") + ''
           export ALSA_CONFIG_PATH="$TMPDIR/ledfx-asound.conf"
           echo 'pcm.!default { type null hint { show on description "LedFx Test" } }' > "$ALSA_CONFIG_PATH"
