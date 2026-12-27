@@ -67,6 +67,25 @@
         })
       ];
     })
+    # Backport nixpkgs' offline shaderc build for Whisper's Vulkan backend.
+    # llama.cpp builds its own shaderc, even when glslc is on PATH.
+    (_final: prev: {
+      whisper-cpp-vulkan = prev.whisper-cpp-vulkan.override {
+        llama-cpp = prev.llama-cpp.overrideAttrs (old: {
+          nativeBuildInputs = prev.lib.remove prev.shaderc old.nativeBuildInputs ++ [ prev.python3 ];
+          cmakeFlags = old.cmakeFlags ++ [
+            (prev.lib.cmakeFeature "GGML_VULKAN_SHADERC_SOURCE_DIR"
+              (prev.runCommand "llama-cpp-shaderc-sources" { } ''
+                cp -r --no-preserve=mode ${prev.shaderc.src} "$out"
+                ln -s ${prev.glslang.src} "$out/third_party/glslang"
+                ln -s ${prev.spirv-tools.src} "$out/third_party/spirv-tools"
+                ln -s ${prev.spirv-headers.src} "$out/third_party/spirv-headers"
+              '').outPath
+            )
+          ];
+        });
+      };
+    })
     # gifski's bindgen 0.64 emits an opaque AVFormatContext with Clang 23.
     # Keep video support and use the previous Clang for binding generation only.
     (_final: prev: {
