@@ -8,6 +8,16 @@
     (_final: prev: {
       pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
         (pyFinal: pyPrev: {
+          # OpenTelemetry 0.64b0 checks SQLAlchemy's version at runtime too.
+          # Allow 2.1.x in both places until the upstream bound lands in nixpkgs.
+          opentelemetry-instrumentation-sqlalchemy =
+            pyPrev.opentelemetry-instrumentation-sqlalchemy.overridePythonAttrs
+              (old: {
+                postPatch = (old.postPatch or "") + ''
+                  substituteInPlace pyproject.toml src/opentelemetry/instrumentation/sqlalchemy/package.py \
+                    --replace-fail 'sqlalchemy >= 1.0.0, < 2.1.0' 'sqlalchemy >= 1.0.0, < 2.2.0'
+                '';
+              });
           # FastMCP 3.x still requires MCP SDK 1.x. nixpkgs now defaults to
           # SDK 2.x and marks fastmcp-slim broken with that dependency. Keep
           # the compatible SDK until FastMCP supports the new API. An extension
