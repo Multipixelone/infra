@@ -31,10 +31,15 @@
         })
       ];
     })
-    # calibre-web 0.6.27b0 declares requests<2.33.0 but works with 2.33.x
+    # Backport Calibre-Web 0.6.28's SQLAlchemy bound until nixpkgs updates.
     (_final: prev: {
       calibre-web = prev.calibre-web.overridePythonAttrs (old: {
-        pythonRelaxDeps = (old.pythonRelaxDeps or [ ]) ++ [ "requests" ];
+        postPatch =
+          (old.postPatch or "")
+          + prev.lib.optionalString (old.version == "0.6.27") ''
+            substituteInPlace pyproject.toml \
+              --replace-fail 'SQLAlchemy>=1.3.0,<2.1.0' 'SQLAlchemy>=1.3.0,<2.2.0'
+          '';
       });
     })
     # john-rolling-2604: upstream GitHub re-generated the archive tarball,
