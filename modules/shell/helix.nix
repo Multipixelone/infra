@@ -32,6 +32,8 @@
   flake.wrappers.helix =
     { pkgs, wlib, ... }:
     let
+      # Drop once nixpkgs stops pinning the insecure pnpm 11.27.0 for Vue.
+      vue-language-server = pkgs.vue-language-server.override { pnpm_11_27_0 = pkgs.pnpm_11; };
       zellij-args = ":sh zellij run -c -f -x 10%% -y 10%% --width 80%% --height 80%% --";
     in
     {
@@ -236,7 +238,7 @@
                 plugins = [
                   {
                     name = "@vue/typescript-plugin";
-                    location = "${pkgs.vue-language-server}/lib/node_modules/@vue/language-server";
+                    location = "${vue-language-server}/lib/node_modules/@vue/language-server";
                     languages = [ "vue" ];
                   }
                 ];
