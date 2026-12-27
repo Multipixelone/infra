@@ -130,6 +130,10 @@ if (($#)); then
   ' >/dev/null || fail 'use a full update when adding/removing pins or editing declarations outside the selection'
 	[[ -f $tmp/old/pins.lock.json ]] || fail 'use a full update to create a lock'
 	cp -p -- "$tmp/old/pins.lock.json" "$tmp/candidate/pins.lock.json"
+	# Tack writes only selected pins' diffs; keep the others through promotion.
+	if [[ -d .tack/diffs ]]; then
+		cp -R -- .tack/diffs "$tmp/candidate/diffs"
+	fi
 elif [[ -f $tmp/old/pins.lock.json ]]; then
 	# Tack can retain departed lock nodes; prune only names removed from the
 	# authoritative manifest, and only on the disposable full-update copy.
@@ -187,3 +191,6 @@ if [[ -d $tmp/candidate/diffs ]]; then
 	cp -R -- "$tmp/candidate/diffs" .tack/diffs
 fi
 promoting=false
+
+# Evaluation requires patched trees in the store; a failure here keeps the new pins.
+nix-build .tack -A _patched -o .tack/patched >/dev/null
