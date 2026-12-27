@@ -13,7 +13,8 @@ let
 in
 {
   tack.inputs.stylix = {
-    url = "git+https://github.com/danth/stylix.git";
+    # Stay before f28cc476 until Tack resolves base16.nix's implicit nixpkgs input.
+    url = "git+https://github.com/danth/stylix.git?rev=b0ea0cbc7a110bf9ae58f416c64a1550b6065106";
     group = "look-and-feel";
     follows = {
       flake-parts = "flake-parts";
