@@ -246,7 +246,7 @@
                 plugins = [
                   {
                     name = "@vue/typescript-plugin";
-                    location = "${vue-language-server}/lib/node_modules/@vue/language-server";
+                    location = "${vue-language-server}/lib/language-tools/packages/language-server";
                     languages = [ "vue" ];
                   }
                 ];
