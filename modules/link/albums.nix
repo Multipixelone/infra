@@ -356,6 +356,13 @@ in
           client_body_temp_path @ROOT@/body;
           proxy_temp_path @ROOT@/proxy;
           ${fixtureProxy.httpConfig}
+          # Mirrors the generated redirect guard in service-publication/nixos.nix.
+          geo $service_publication_trusted {
+            default 0;
+            127.0.0.1 1;
+            127.0.0.2 1;
+            127.0.0.4 1;
+          }
           server {
             listen 127.0.0.1:@PROXY_PORT@;
             server_name ${canonical};
@@ -371,8 +378,10 @@ in
           server {
             listen 127.0.0.1:@PROXY_PORT@;
             server_name ${application.alias};
-            ${fixtureAcl}
             location / {
+              if ($service_publication_trusted = 0) {
+                return 403;
+              }
               return 308 https://${canonical}$request_uri;
             }
           }

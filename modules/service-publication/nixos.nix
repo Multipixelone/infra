@@ -108,8 +108,14 @@ let
                 ];
                 onlySSL = true;
                 useACMEHost = acmeCertificateName;
-                extraConfig = nginxAcl;
-                locations."/".return = "308 https://${vhost.redirectTo}$request_uri";
+                # `return` runs before the access phase, so allow/deny cannot
+                # guard it. Check the client address in the rewrite phase.
+                locations."/".extraConfig = ''
+                  if ($service_publication_trusted = 0) {
+                    return 403;
+                  }
+                  return 308 https://${vhost.redirectTo}$request_uri;
+                '';
               }
             else
               {
@@ -276,6 +282,12 @@ let
               recommendedOptimisation = true;
               recommendedProxySettings = true;
               recommendedTlsSettings = true;
+              commonHttpConfig = ''
+                geo $service_publication_trusted {
+                  default 0;
+                  ${lib.concatMapStrings (cidr: "${cidr} 1;\n") trustedCidrs}
+                }
+              '';
               virtualHosts = generatedVhosts;
             };
 

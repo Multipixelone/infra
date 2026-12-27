@@ -699,6 +699,16 @@ class AlbumGraphProxyTest(unittest.TestCase):
             headers["Location"], "https://albums.finnrut.is/?data=data.json"
         )
 
+    def test_internal_name_redirect_is_denied_to_untrusted_peer(self):
+        status, headers, _ = self.request(
+            method="GET",
+            host="albums.nyc.finnrut.is",
+            path="/?data=data.json",
+            source="127.0.0.3",
+        )
+        self.assertEqual(status, 403)
+        self.assertNotIn("Location", headers)
+
     def test_absent_origin_remains_absent_and_query_works(self):
         status, _, body = self.request()
         self.assertEqual(status, 200, body)
