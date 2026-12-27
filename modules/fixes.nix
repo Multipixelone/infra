@@ -15,6 +15,16 @@
           fastmcp-slim = pyPrev.fastmcp-slim.override {
             mcp = pyFinal.mcp_1;
           };
+          # MCP 1.30 adds an optional issuer to OAuthClientInformationFull.
+          # Match the upstream storage snapshot without changing the proxy.
+          fastmcp = pyPrev.fastmcp.overridePythonAttrs (old: {
+            postPatch =
+              (old.postPatch or "")
+              + prev.lib.optionalString (old.version == "3.4.7") ''
+                substituteInPlace tests/server/auth/test_oauth_proxy_storage.py \
+                  --replace-fail '"client_id": "structured-client",' '"issuer": None, "client_id": "structured-client",'
+              '';
+          });
           # Flask-WTF 1.3.0 works with WTForms 3.2; backport nixpkgs' removal of the broken flag.
           # https://github.com/NixOS/nixpkgs/commit/e97134b5f19afba4780b5c0f6c64e6c69ddf30d8
           flask-wtf =
