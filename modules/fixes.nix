@@ -8,6 +8,18 @@
     (_final: prev: {
       pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
         (pyFinal: pyPrev: {
+          # FastAPI 0.162 traces requests itself. Keep the span-count tests
+          # measuring only the external instrumentor, including after uninstrument().
+          opentelemetry-instrumentation-fastapi =
+            pyPrev.opentelemetry-instrumentation-fastapi.overridePythonAttrs
+              (old: {
+                postPatch = (old.postPatch or "") + ''
+                  # The manual instrumentation class overrides the base app factory.
+                  sed -i '/^    def _create_fastapi_app():/,+2 {
+                    s/fastapi.FastAPI()/fastapi.FastAPI(telemetry={"tracing": False})/g
+                  }' tests/test_fastapi_instrumentation.py
+                '';
+              });
           # OpenTelemetry 0.64b0 checks SQLAlchemy's version at runtime too.
           # Allow 2.1.x in both places until the upstream bound lands in nixpkgs.
           opentelemetry-instrumentation-sqlalchemy =
