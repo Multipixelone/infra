@@ -31,6 +31,14 @@
         })
       ];
     })
+    # Mimeo's 2023 tarball declares a timestamp-based version in setup.py.
+    (_final: prev: {
+      mimeo =
+        if prev.mimeo.version == "2023" then
+          prev.mimeo.overridePythonAttrs { version = "2023.4.10.20.9.37"; }
+        else
+          prev.mimeo;
+    })
     # Backport Calibre-Web 0.6.28's SQLAlchemy bound until nixpkgs updates.
     (_final: prev: {
       calibre-web = prev.calibre-web.overridePythonAttrs (old: {
