@@ -33,7 +33,15 @@
     { pkgs, wlib, ... }:
     let
       # Drop once nixpkgs stops pinning the insecure pnpm 11.27.0 for Vue.
-      vue-language-server = pkgs.vue-language-server.override { pnpm_11_27_0 = pkgs.pnpm_11; };
+      vue-language-server =
+        (pkgs.vue-language-server.override { pnpm_11_27_0 = pkgs.pnpm_11; }).overrideAttrs
+          (old: {
+            # pnpm 11.29 validates workspace links during prune. Keep packages in place.
+            # https://github.com/NixOS/nixpkgs/pull/607459
+            preInstall = lib.concatStringsSep "\n" (
+              lib.filter (line: !lib.hasInfix "packages.dontpruneme" line) (lib.splitString "\n" old.preInstall)
+            );
+          });
       zellij-args = ":sh zellij run -c -f -x 10%% -y 10%% --width 80%% --height 80%% --";
     in
     {
