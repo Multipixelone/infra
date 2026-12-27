@@ -8,6 +8,16 @@
     (_final: prev: {
       pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
         (pyFinal: pyPrev: {
+          # In Darwin builds the bound, non-listening loopback port times out
+          # instead of refusing the connection as this test requires.
+          anthropic = pyPrev.anthropic.overridePythonAttrs (
+            old:
+            prev.lib.optionalAttrs (prev.stdenv.hostPlatform.isDarwin && old.version == "2.10.0") {
+              disabledTests = (old.disabledTests or [ ]) ++ [
+                "test_aiohttp_refused_connection_is_not_a_timeout"
+              ];
+            }
+          );
           # FastAPI 0.162 traces requests itself. Keep the span-count tests
           # measuring only the external instrumentor, including after uninstrument().
           opentelemetry-instrumentation-fastapi =
