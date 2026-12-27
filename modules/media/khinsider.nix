@@ -13,7 +13,10 @@
     { pkgs, ... }:
     {
       home.packages = [
-        inputs.khinsider.packages.${pkgs.stdenv.hostPlatform.system}.default
+        # The input installs only bin/khinsider, not a Python distribution.
+        (inputs.khinsider.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs {
+          dontCheckPythonMetadata = true;
+        })
       ];
     };
 }
