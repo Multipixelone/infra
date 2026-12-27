@@ -31,6 +31,21 @@
         })
       ];
     })
+    # LedFx's pytest server imports PortAudio during effects discovery. Give
+    # the sandbox a virtual device as in upstream CI, not the host audio stack.
+    (_final: prev: {
+      ledfx = prev.ledfx.overridePythonAttrs (old: {
+        preCheck = (old.preCheck or "") + ''
+          export ALSA_CONFIG_PATH="$TMPDIR/ledfx-asound.conf"
+          echo 'pcm.!default { type null hint { show on description "LedFx Test" } }' > "$ALSA_CONFIG_PATH"
+          export JACK_NO_START_SERVER=1
+
+          # Report the child stack if startup stalls before the 60s timeout.
+          sed -i '/^        self.effects = Effects(self)$/i\        import faulthandler; faulthandler.dump_traceback_later(45)
+                  /^        self.effects = Effects(self)$/a\        faulthandler.cancel_dump_traceback_later()' ledfx/core.py
+        '';
+      });
+    })
     # Mimeo's 2023 tarball declares a timestamp-based version in setup.py.
     (_final: prev: {
       mimeo =
