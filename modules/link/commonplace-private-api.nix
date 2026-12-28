@@ -4,6 +4,10 @@ let
   # Flake-level, so one switch gates both the publication registry entry and
   # Link's unit. While false, neither the generated inventory nor Link changes.
   enabled = config.commonplace.privateApi.enable;
+  inherit (config.commonplace.privateApi) wake;
+  wakeGroup = "commutecompass-wake";
+  wakeDir = "/run/${wakeGroup}";
+  wakeSocket = "${wakeDir}/wake.sock";
   # The push service's own module grants the socket group and ordering.
   inherit (config.commonplace) push;
   name = "commonplace-private-api";
@@ -15,6 +19,20 @@ in
     port ${toString port}, published privately as commonplace.nyc.finnrut.is
     through Link's generated nginx (trusted LAN and VPN clients only)
   '';
+
+  options.commonplace.privateApi.wake = {
+    enable = lib.mkEnableOption "private wake delivery through a wake-capable CommuteCompass alarm daemon";
+    grantsPath = lib.mkOption {
+      type = lib.types.strMatching "/var/lib/${name}/wake-[a-zA-Z0-9_-]+[.]json";
+      default = "/var/lib/${name}/wake-grants.json";
+      description = ''
+        Runtime-only grants JSON in the gateway's private state directory.
+        Provision a separate regular file owned by ${name}, mode 0400 or 0600,
+        before enabling wake. Never put installation IDs or grants in Nix.
+        The gateway reads this file at startup, not on each request.
+      '';
+    };
+  };
 
   config = {
     commonplace.privateApi.enable = true;
@@ -100,7 +118,31 @@ in
               assertion = commute.enable && commute.today.enable;
               message = "Commonplace Private API requires services.commutecompass.today.enable.";
             }
+            {
+              assertion = !wake.enable || commute.alarm.enable;
+              message = "Commonplace wake delivery requires services.commutecompass.alarm.enable.";
+            }
           ];
+
+          # Unit-only membership: neither Today readers nor the album helper's
+          # primary group should grant access to wake commands.
+          users.groups.${wakeGroup} = lib.mkIf wake.enable { };
+          # Setgid makes the socket inherit the wake group at bind time;
+          # the alarm daemon's syscall filter blocks chown.
+          systemd.tmpfiles.rules = lib.mkIf wake.enable [
+            "d ${wakeDir} 2710 ${commute.user} ${wakeGroup} -"
+          ];
+          systemd.services.commutecompass-alarm = lib.mkIf wake.enable {
+            environment = {
+              COMMUTECOMPASS_WAKE_SOCKET = wakeSocket;
+              COMMUTECOMPASS_WAKE_PEER = name;
+              COMMUTECOMPASS_WAKE_GROUP = wakeGroup;
+            };
+            serviceConfig = {
+              SupplementaryGroups = [ wakeGroup ];
+              ReadWritePaths = [ wakeDir ];
+            };
+          };
 
           users.users.${name} = {
             isSystemUser = true;
@@ -174,7 +216,9 @@ in
                 "-${commute.dataDir}"
                 "-${stateDir}"
                 "-${runtimeDir}"
-              ];
+                # The helper shares the alarm daemon's UID on Link.
+              ]
+              ++ lib.optional wake.enable "-${wakeDir}";
               WorkingDirectory = albumsSource;
               ExecStart = lib.escapeShellArgs [
                 "${albumsPython}/bin/python3"
@@ -254,7 +298,7 @@ in
               Type = "exec";
               User = name;
               Group = name;
-              SupplementaryGroups = [ readerGroup ];
+              SupplementaryGroups = [ readerGroup ] ++ lib.optional wake.enable wakeGroup;
               Restart = "on-failure";
               RestartSec = "10s";
               TimeoutStopSec = "10s";
@@ -298,6 +342,12 @@ in
                 ++ lib.optionals push.enable [
                   "--push-socket"
                   push.socketPath
+                ]
+                ++ lib.optionals wake.enable [
+                  "--wake-socket"
+                  wakeSocket
+                  "--wake-grants"
+                  wake.grantsPath
                 ]
               );
 
