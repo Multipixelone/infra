@@ -36,6 +36,9 @@ in
 
   config = {
     commonplace.privateApi.enable = true;
+    # Phone wake delivery: dedicated daemon socket, wake group and gateway
+    # grants wiring. The grants file itself is runtime-only (never in Nix).
+    commonplace.privateApi.wake.enable = true;
 
     servicePublication.applications = lib.mkIf enabled {
       commonplace = {
