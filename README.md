@@ -85,7 +85,13 @@ There is no root `flake.lock`. `nix flake update` and native input overrides do 
 
 To check consistency without updating anything, `just update-pins --check` compares the rendered manifest to the checked-in copy and checks lock names and declared URLs. It does not fetch pins or test builds. The [Forgejo update workflow](modules/ci/forgejo.nix) uses the same writer for pin refreshes. Its update PR allows changes only to the Tack lock and generated Firefox add-ons; change declarations and their generated manifest together in a separate source change.
 
-Binary caches are separate from dependency pins. The static `flake.nix` lists flake-wide substituters and public keys; the [`caches` option](modules/nixpkgs/substituters.nix) feeds the host settings. A change intended for both needs review in both places; neither list is generated from Tack pins.
+### Binary caches
+
+The [Link cache configuration](modules/nix/link-cache.nix) gives Link's Nix daemon a loopback primary (ncro v2.5.0 at `http://127.0.0.1:5052`). `impa`, `iot`, and `marin` use the same router through private nginx at `https://nix-cache.nyc.finnrut.is:5050`. All four prefer their primary (priority 10) to direct `https://cache.nixos.org` (priority 40). ncro checks Harmonia at `127.0.0.1:5051` first, then the public caches in [`config.caches`](modules/nixpkgs/substituters.nix).
+
+[GitHub-hosted CI](modules/ci.nix) uses the public caches independently of Link. The flake retains `extra-trusted-public-keys` but no longer sets `extra-substituters`. Unmanaged consumers must configure any additional cache URLs themselves; accepting public keys does not add substituters.
+
+Prebuild verification bypasses ncro through the Link-only `/harmonia/` prefix on the same HTTPS vhost. See the [Link cache runbook](docs/link-prebuild-pull.md) for the Link-first rollout and copy-only proof. Enabled configuration is not evidence of deployment or activation.
 
 
 ## Commands

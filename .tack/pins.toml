@@ -225,6 +225,9 @@ exclude_follow = ["nixpkgs"]
 url = "github:musnix/musnix"
 group = "music-workflow"
 
+[inputs.ncro]
+url = "github:manic-systems/ncro/v2.5.0"
+
 [inputs.nextmeeting]
 url = "github:Multipixelone/nextmeeting/reformat"
 dir = "packaging"

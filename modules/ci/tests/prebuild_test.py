@@ -52,7 +52,7 @@ class PrebuildTests(unittest.TestCase):
             "domain": "forge.example.invalid",
             "actor": "test",
             "remote": self.remote,
-            "cache": "https://cache.example.invalid:5050",
+            "cache": "https://cache.example.invalid:5050/harmonia",
             "hosts": ["impa", "iot", "marin"],
             "checkSystem": "x86_64-linux",
         }
@@ -294,7 +294,14 @@ class PrebuildTests(unittest.TestCase):
         self.assertIsNone(process_options[-1].get("stderr"))
         for options in process_options:
             self.assertEqual(options.get("stdout"), subprocess.PIPE)
+        # Dropping the proof prefix would let the router fill missing paths.
+        remote, remote_env = calls[1]
+        self.assertEqual(remote[remote.index("--store") + 1], self.cfg["cache"])
         verify, env = calls[-1]
+        for proof_env in (remote_env, env):
+            settings = proof_env["NIX_CONFIG"].splitlines()
+            self.assertIn("substituters =", settings)
+            self.assertIn("extra-substituters =", settings)
         self.assertEqual(
             verify[:7],
             (

@@ -44,6 +44,7 @@
     "mcp-servers-nix": "github:natsukium/mcp-servers-nix",
     "monocle": "github:Multipixelone/monocle/nix-build",
     "musnix": "github:musnix/musnix",
+    "ncro": "github:manic-systems/ncro/v2.5.0",
     "nextmeeting": "github:Multipixelone/nextmeeting/reformat",
     "nix-darwin": "github:nix-darwin/nix-darwin/master",
     "nix-gaming": "github:fufexan/nix-gaming",
@@ -512,6 +513,15 @@
     "rev": "bd08173d4865aacb19f131bcdd6e159b1975716b",
     "narHash": "sha256-q2EkieIm+aIHSPPFAoTdWichIOdN6XBlxJ/HY+cBuRA=",
     "lastModified": 1796172368,
+    "public": true
+  },
+  "ncro": {
+    "type": "github",
+    "owner": "manic-systems",
+    "repo": "ncro",
+    "rev": "24ff8434280bcc430eea8f18437e9952e74e2d7e",
+    "narHash": "sha256-W0ktFQ/i5jd38kFHSy1Q2BlSSnXmc3tKWtcn4OewK/U=",
+    "lastModified": 1798156952,
     "public": true
   },
   "nextmeeting": {

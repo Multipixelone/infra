@@ -1,23 +1,18 @@
 # Link prebuild, signed-cache pull, and promotion runbook
 
-**Status — 2026-11-12: source fixes committed as `6ab6d34ab`; scoped validation
-passed.** The feature remains disabled by default, not an operational cache.
-Against unchanged lockfile SHA-256 `ade60923c46450fedf5ff0b1e6b41c5e80f0998baa582689041f89f0c52a87f0`,
-19 helper tests, 14 status tests, targeted formatting/lint, generated-artifact
-review, and synthetic configuration/workflow evaluations passed. These cover
-source behavior, not the full suite or live operation. The earlier 7 November
-report covered an older, changing-input snapshot and is historical; no result
-from it is used to certify this revision. The subsequent rename to
-`nix-cache.nyc.finnrut.is` passed scoped default/enabled configuration, helper
-configuration, unchanged publication inventory, generation, formatting, and
-link checks. This does not establish live DNS, TLS, or signing-key agreement.
+**Status: enabled in source, not evidence of a live cache.** The repository sets
+`linkCache.enable = true` and a signing public key. The checked-in Forgejo
+workflow includes preparation and a separately guarded promotion job. Neither
+source nor earlier offline checks establish the running generations, runner
+scope, TLS, key agreement, or successful closure transfers.
 
-This runbook is for the owner and authorized operator. The next rollout is
-**cache-first, while retaining Colmena**: provision and activate Link, prove real
-preparation and cold explicit-output copies, then stop. Do not enable strict
-client policy, Comin, or promotion in this rollout. No provisioning, deployment,
-real system build, production-ref update, or live probe is authorized by the
-source/documentation work; all such evidence remains pending.
+**Roll out Link first.** The approved ncro migration separates ordinary
+substitution from proof that Harmonia alone can serve a prepared closure.
+Before changing client policy, verify both routes on Link, then prove cold
+explicit-output copies on `impa`, `iot`, and `marin` without activation. Keep
+Colmena for deployment. This runbook does not authorize provisioning, builds,
+live probes, activation, or ref updates. Strict clients, Comin, and promotion
+remain out of scope.
 
 This replaces the [never-activated distributed-build design](link-distributed-builds.md).
 The [decision record](ci-build-cache-decision-record.md) preserves the dated
@@ -28,24 +23,49 @@ separately: none follows automatically from the preceding state or a mock test.
 ## Architecture and trust
 
 ```text
-Cache-first rollout (separately authorized, not yet demonstrated):
-  verified repository-scoped native Link runner
-    -> checks, then build and root actual impa/iot/marin system closures
-    -> verify complete closures through private signed HTTPS cache
-    -> cold copy of recorded output on impa, then iot and marin; NO activation
+Approved routing on Link:
+  impa / iot / marin -> private nginx HTTPS :5050 / -> ncro 127.0.0.1:5052
+  Link Nix daemon ----------------------------------> ncro 127.0.0.1:5052
+    ncro -> Harmonia 127.0.0.1:5051 first, then public config.caches
+  Link prebuild verification -> same HTTPS vhost /harmonia/ -> Harmonia only
 
-Deployment today: Link-side Colmena build -> SSH closure push -> target activation
+Separately authorized cache proof:
+  repository-scoped native Link runner -> checks -> build and root all three systems
+    -> verify complete closures through /harmonia/ with the Link key
+    -> cold copy via / on impa, then iot and marin; NO activation
+
+Deployment path: Link-side Colmena build -> SSH closure push -> target activation
 
 Later, separate project only:
   guarded exact-SHA deploy ref -> Comin/pull adapter -> pending root -> activation
 ```
 
-Only **`impa`, `iot`, and `marin`** are prebuild/pull clients. The replacement
-grants them no new trusted Nix access to Link: no writable SSH store, new trusted
-user, remote builder, or client SSH host-key authentication. Link does not
-substitute from itself; GitHub and unrelated hosts receive no Link cache settings.
-Public caches, private-input authentication, existing CI checks/status policy,
-ARM advisory coverage, deployment tooling, and resource budgets remain.
+### Ordinary substitution
+
+The approved policy uses **ncro v2.5.0** on Link. Lower priority numbers win:
+
+| Host                   | Primary (priority 10)                   | Direct alternative (priority 40) |
+| ---------------------- | --------------------------------------- | -------------------------------- |
+| Link                   | `http://127.0.0.1:5052`                 | `https://cache.nixos.org`        |
+| `impa`, `iot`, `marin` | `https://nix-cache.nyc.finnrut.is:5050` | `https://cache.nixos.org`        |
+
+These are Nix URL priorities (`?priority=10` and `?priority=40`), not ncro's
+upstream order. Inside ncro, Harmonia comes first (10), then the public caches
+from [`config.caches`](../modules/nixpkgs/substituters.nix) (20). Do not put ncro
+or its nginx frontend in that upstream list. Keep the public verification keys
+alongside Link's key: a response through ncro need not be signed by Link.
+
+The migration removes `nixConfig.extra-substituters` from the flake while
+retaining `extra-trusted-public-keys`. Accepting the flake configuration must
+not append direct public URLs to the four hosts' policy. **Unmanaged consumers**
+that relied on those URLs must configure their own substituters; keys alone do
+not select a cache. [GitHub-hosted CI](../modules/ci.nix) configures public URLs
+and keys directly from `config.caches`, independently of Link. The native
+Forgejo runner builds on Link; its verification step has a separate trust policy.
+
+Only **`impa`, `iot`, and `marin`** are prebuild/pull clients. They gain no
+writable SSH store, new trusted user, remote builder, or client SSH host-key
+authentication on Link.
 
 **Keep Colmena today.** [`modules/configurations/nixos.nix`](../modules/configurations/nixos.nix)
 sets `deployment.buildOnTarget = false` by default, passed into the hive by
@@ -66,11 +86,11 @@ untrusted-fork sandbox. Accepting Link's signing key also means trusting its
 signed outputs; a signature is not independent proof of safe source or a
 successful release.
 
-Link is the owner's desktop, not an always-on cache service. That uptime tradeoff
-is accepted: when it is off, new uncached updates needing Link cannot complete.
-Already-running systems continue, and local store objects/public caches remain
-usable; this is not a guarantee that every ordinary build succeeds during an
-outage. The future explicit-copy path stops if its Link source is unavailable.
+Link is the owner's desktop, not an always-on cache service. During an outage,
+running systems and local store objects remain usable. The direct official
+cache can supply ordinary substitutions it holds, not every Link or third-party
+path. Priority is not a guarantee of failover on every error. An explicit
+copy from Link must stop if its source is unavailable.
 
 The cache is **private, not a release-only object store**. An authorized reader
 can retrieve any known path in Link's store, including private sources/configs,
@@ -78,20 +98,18 @@ not just the three promoted closures. Signatures protect integrity, not
 confidentiality. The source ACL and TLS are security boundaries; do not publish
 this listener, widen its ACL, bypass TLS, or copy private contents into logs/docs.
 
-## Source ownership and disabled defaults
+## Source ownership and independent gates
 
-Source ownership:
-
-- [`modules/nix/link-cache.nix`](../modules/nix/link-cache.nix): options, signer,
-  HTTPS listener, firewall/ACL, hostname mapping, and client policy. Addresses
-  correspond to [`modules/hosts.nix`](../modules/hosts.nix).
+- [`modules/nix/link-cache.nix`](../modules/nix/link-cache.nix): ncro pin and
+  upstreams, signer, HTTPS listener, firewall/ACL, hostname mapping, and host
+  policy. Addresses come from [`modules/hosts.nix`](../modules/hosts.nix).
 - [`modules/ci/prebuild.nix`](../modules/ci/prebuild.nix) packages
   [`lib/link-prebuild.py`](../lib/link-prebuild.py) as `link-prebuild`, supplies its
   configuration, and declares the offline check. Its `prepare --ledger`,
   `promote --run`, and `prune` entry points are CI/state-management operations,
   not activation.
-- [`lib/ci.nix`](../lib/ci.nix) owns the fixed host list, cache service hostname/port,
-  and `deploy` branch;
+- [`lib/ci.nix`](../lib/ci.nix) owns the fixed host list, cache hostname/port,
+  verification prefix, and `deploy` branch;
   [`modules/ci/forgejo.nix`](../modules/ci/forgejo.nix) owns workflow guards;
   [`modules/ci.nix`](../modules/ci.nix) excludes deployment-ref builds on GitHub.
 - [`modules/configurations/nixos.nix`](../modules/configurations/nixos.nix)
@@ -101,31 +119,22 @@ Source ownership:
   [`modules/ci/tests/prebuild_test.py`](../modules/ci/tests/prebuild_test.py)
   exercises offline control flow with mock Nix and disposable bare Git.
 
-The withdrawn distributed-build module has been removed. The committed fixes
-separate strict client policy from cache enablement, gate on the helper's own
-check, and pin the ACME propagation resolver. Scoped validation covered all six
-hosts at disabled defaults, synthetic enabled configurations with empty/one/all
-strict-client selections, rejected disabled/invalid selections, and workflow
-ledger/gating checks. Generation changed only the README gate list; disabled
-workflows stayed unchanged. This does not establish activated configuration,
-production signing material, or live cache behavior.
+Repository settings and independent gates:
 
-Defaults and independent gates:
-
-- **`linkCache.enable = false`**: no new cache listener/firewall rules, signing
-  secret declaration, client cache policy, or generated preparation/promotion
-  steps. Ordinary CI remains, including the gating `link-prebuild` check, `deploy`
-  trigger exclusions, and default-branch cancellation protection.
-- **`linkCache.publicKey = null`**: enabling requires a correctly shaped real public
-  key and encrypted `nix-cache/link.age`. File existence is not proof of usable
-  material; the service checks secret/public-key agreement at startup.
-- **`linkCache.pullOnlyHosts = [ ]`**: cache enablement alone gives the three
-  clients the hostname mapping, substituter, trusted key, and `require-sigs = true`
-  when their configurations are activated. It leaves their local-build and
-  fallback settings unchanged. Only hosts explicitly selected in this list get
-  `max-jobs = 0` and `fallback = false`. Values are restricted to `impa`, `iot`, and
-  `marin`; selecting a host while the cache is disabled fails that host's
-  assertion. **Keep the list empty throughout the cache-first rollout.**
+- **`linkCache.enable = true`** overrides the option's disabled default. It gates
+  the cache services, firewall, signing secret declaration, host policy, and
+  Forgejo preparation/promotion steps. The ordinary `link-prebuild` check and
+  `deploy` trigger exclusions are independent of this switch.
+- **`linkCache.publicKey` is set** (option default `null`). Enabling requires a
+  correctly shaped public key and encrypted `nix-cache/link.age`. File existence
+  is not proof of usable material; Harmonia checks key agreement at startup.
+- **`linkCache.pullOnlyHosts = [ ]`**: cache enablement configures the three
+  clients' hostname mapping, substitution, signature trust, and `require-sigs = true`.
+  It leaves local-build and fallback settings unchanged. Only hosts explicitly
+  selected in this list get `max-jobs = 0` and `fallback = false`. Values are
+  restricted to `impa`, `iot`, and `marin`; selecting a host while the cache is
+  disabled fails that host's assertion. **Keep the list empty throughout the
+  cache-first rollout.**
 - Repository variable **`LINK_PREBUILD_PROMOTION` must equal `true`** for promotion.
   Keep it absent/false until the separately reviewed Comin/pull-adapter pass;
   there is no current consumer requiring a `deploy` ref. This interlock does
@@ -145,9 +154,20 @@ the service should update placement and local resolution, not rename the client
 URL. Naming does not grant public exposure: retain the private LAN listener,
 port 5050, and existing access boundaries.
 
-- URL: **`https://nix-cache.nyc.finnrut.is:5050`**.
-- nginx binds only **`192.168.6.6:5050`**; Harmonia's systemd socket listens
-  only on **`127.0.0.1:5051`**, with no broad firewall opening.
+The migration uses **one nginx vhost** on `192.168.6.6:5050` with two distinct
+cache roots. Neither backend should be reachable over the LAN.
+
+- **Client substitution and explicit copies:** `https://nix-cache.nyc.finnrut.is:5050`
+  routes cache requests to ncro at `127.0.0.1:5052`.
+- **Link-only prebuild verification:** the helper's store URL is
+  `https://nix-cache.nyc.finnrut.is:5050/harmonia`. nginx strips the `/harmonia/`
+  prefix from allowed requests and forwards them directly to Harmonia at
+  `127.0.0.1:5051`, bypassing ncro and all public caches. Only Link's source
+  `192.168.6.6/32` may use this prefix, not other clients allowed on port 5050.
+  This is a host ACL, not runner identity.
+
+Network and TLS requirements:
+
 - Enabled configurations give Link and the three clients a `networking.hosts`
   mapping to Link's LAN IP. The module adds no global flake `nixConfig` cache URL,
   public A record, publication registry entry, or Tunnel route.
@@ -170,14 +190,18 @@ port 5050, and existing access boundaries.
 | `marin` | `192.168.5.21/32`, `192.168.7.3/32`  |
 | Link CI | `192.168.6.6/32`                     |
 
-The firewall's loopback exception is restricted to `lo`, not a remotely allowed
-loopback source range. Only GET/HEAD requests matching the configured
-`nix-cache-info`, narinfo, and NAR protocol-path allowlist are proxied, without
-response buffering. Harmonia's NAR URLs require exactly `?hash=<store hash>`;
-legacy NAR URLs with both hashes in the path remain valid without a query.
-Other queries, writes, build logs, and unrelated paths are denied. Live routes,
-NAT sources, TLS, protocol compatibility, and negative ACL behavior still need
-evidence; never widen the allowlist to make a probe pass.
+The table lists sources for TCP/5050. nginx enforces the narrower `/harmonia/`
+ACL on every verification request, including NAR downloads. The firewall's
+loopback exception is restricted to `lo`, not a remotely allowed loopback range.
+
+Only GET/HEAD for `nix-cache-info`, narinfo, and allowed NAR paths are proxied,
+without response buffering. At the root, ncro handles query-free metadata and
+`nar/<store hash>.nar` with an optional allowed compression suffix. Two NAR
+routes bypass ncro for clients with older cached narinfos: Harmonia's
+`nar/<nar hash>.nar?hash=<store hash>` and the query-free nix-serve form
+`nar/<store hash>-<nar hash>.nar`. Under `/harmonia/`, only the Harmonia NAR
+form with that exact query is allowed. Deny other queries, writes, build logs,
+and unrelated paths. Never widen the allowlist to make a probe pass.
 
 Harmonia reuses the existing signing secret: encrypted `nix-cache/link.age` in
 the private input. Its agenix name is `link-nix-cache-signing-key`, with runtime
@@ -186,8 +210,9 @@ path `/run/agenix/link-nix-cache-signing-key`, owner/group `root:root`, mode
 Nix path import or `readFile`. The NixOS module loads it as systemd credential
 `sign-key-0`. Harmonia runs as a DynamicUser and reads the store database directly;
 it does not need access to `nix-daemon`. Link checks that the credential matches
-the configured public key at startup. Missing or invalid signing material must
-block this endpoint, not existing nginx sites globally.
+the configured public key at startup. Keep the signer out of ncro. Missing or
+invalid signing material must block Harmonia verification, not existing nginx
+sites globally.
 
 No signing key is passed through CI secrets/environment; the cache service gets
 **no Git/CI credentials**. This separation does not remove the native runner's
@@ -214,7 +239,7 @@ hashes their names, lengths and exact bytes in that order with a format prefix.
 A SHA-256 of the lock alone cannot stand in for it. Preparation rechecks the
 digest after the builds; promotion compares it to the prepared manifest. If
 either file changes, prepare the reviewed checkout again rather than reusing or
-editing old evidence. The November validation digest above predates Tack.
+editing old evidence.
 
 **The controller check is a gate, not advisory.** `lib/ci.nix` includes
 `link-prebuild` in `gatingCheckPatterns`. The workflow passes the status reporter's
@@ -249,12 +274,13 @@ Review logs before sharing; do not add shell tracing or dump inherited credentia
 to diagnose a quiet job.
 
 Preparation records SHA, lock digest, run/attempt, Nix version, check evidence,
-host output paths, and verification. It compares complete local and HTTPS
-runtime-closure path sets and invokes native `nix store verify` on **the remote
-HTTPS store recursively**, including NAR contents, with `--sigs-needed 1` and
-only the expected trusted public key. There is no custom signature/OpenSSL
-verifier. Native Nix can accept content-addressed paths by their content identity;
-that is not signature proof.
+host output paths, and verification. For the ncro migration, require the
+**Harmonia-only HTTPS store** for both the remote recursive `nix path-info` and
+`nix store verify`. Never substitute the aggregate root or loopback ncro. The
+helper compares complete local and remote runtime-closure path sets and verifies
+NAR contents recursively with `--sigs-needed 1`, only Link's key trusted, and
+ordinary substituters cleared. Native Nix can accept content-addressed paths by
+their content identity; that is not signature proof.
 Unsigned/wrong-key negative tests therefore need input-addressed objects. The
 helper isolates verification configuration, clears extra keys/private signers,
 enforces TLS verification, uses fresh metadata state and zero narinfo TTLs, and
@@ -263,7 +289,12 @@ response, or top-level signature is insufficient. Preparation/verification
 failure leaves `deploy` unchanged; real signing/content verification is still a
 live validation gate.
 
-### Promotion safety, retained but not enabled
+Prepare a fresh run after changing the verification URL. The helper compares the
+manifest's `cache` value to its configured store before promotion. A manifest
+from the old root URL cannot attest to the new isolated route; never edit it to
+match.
+
+### Promotion safety, separately gated
 
 **Promotion is not a prerequisite for cache use.** Keep its interlock off for this
 rollout; the following safeguards must survive the later Comin/promotion pass.
@@ -324,8 +355,8 @@ younger than 24 hours**, plus active locks and unresolved intent. Same-SHA retri
 do not consume predecessor slots. Unprotected directories must also be at least
 24 hours old by directory mtime before deletion; unlocked failed/unpromoted runs
 can then be cleaned. The test source covers count/grace/lock/intent retention and
-same-SHA retry behavior; the focused offline suite passed, without proving live
-root visibility, storage capacity, or production promotion.
+same-SHA retry behavior; these tests do not prove live root visibility, storage
+capacity, or production promotion.
 
 The workflow calls lock-aware `prune` after successful preparation even when
 promotion is off; promotion also prunes after durable finalization. **Do not add a
@@ -356,52 +387,49 @@ Colmena as the deployment path throughout this rollout.
 
 ### 1. Reconcile source and verify runner enrollment
 
-- Complete the scoped source review and current-lock validation: disabled
-  defaults; enabled cache with no strict clients; one selected client; invalid
-  client/disabled-cache selection; missing-prerequisite failures; no reverse
-  access or unintended consumers; preserved coverage/authentication/budgets;
-  ACME resolver; helper-check gating and realized evidence; focused offline tests.
-  Use synthetic public material only in fixtures. Mocks do not prove TLS,
-  signatures, daemon roots, or live promotion.
+- Review the ncro pin and all four hosts' effective settings against the
+  [substitution policy](#ordinary-substitution). Check that accepting the flake
+  adds no URLs, public keys remain trusted, hosted CI stays independent, and the
+  packaged helper targets the isolated HTTPS store. Review the disabled and
+  strict-client variants, missing-prerequisite failures, ACME resolver, runner
+  budgets, and helper-check gating. Use synthetic public material only in
+  fixtures. Offline checks do not prove TLS, signatures, or daemon roots.
 - Before **any cache CI use**, the owner verifies actual `tunnel/infra`-only native
   runner enrollment and trusted workflow contributors in Forgejo. The
   2026-11-13 repair set the existing runner to `tunnel/infra`; re-check live
   enrollment before enabling cache CI. An unknown or global scope is a stop
   condition.
-- Fixer owns source wiring; Validator executes regeneration and final scoped
-  checks, including documentation formatting/links. The orchestrator reviews the
-  entire generated diff. `nix run .#generate-files` rewrites `files.file`
-  outputs such as the README and workflows, not the static flake entrypoint or
-  Tack pins. Pre-commit runs the files writer too. Stage new source files before
-  Git-backed evaluation/regeneration; never hand-edit generated outputs.
-  Repository review and commits do not authorize live rollout.
+- Fixer owns source wiring and regeneration; Validator owns scoped checks,
+  including documentation formatting/links. Stage new source files before
+  Git-backed evaluation/regeneration. `nix run .#generate-files` rewrites
+  `files.file` outputs such as the README and workflows. Pre-commit runs the
+  writer too. Review the entire generated diff; never hand-edit outputs.
 
-### 2. Provision the signing identity, then activate Link only
+### 2. Verify prerequisites and roll out Link first
 
-- With separate approval, the owner/secrets maintainer creates a real signing
-  identity through the private secrets workflow, encrypts `nix-cache/link.age`
-  for Link, and supplies only its public key for `linkCache.publicKey`. After
-  the private change is reviewed and pushed, update only `secrets` in infra
-  (`just update-pins secrets`) and verify its locked revision before rollout.
-  Do not print private bytes, track plaintext keys, or put the signer in CI
-  secrets/environment.
+- Confirm the existing encrypted `nix-cache/link.age` and public key with the
+  secrets maintainer. Do not rotate keys for the router migration. If material
+  is missing, stop for separately approved private provisioning. After any
+  reviewed private change is pushed, update only `secrets` in infra
+  (`just update-pins secrets`) and verify its locked revision. Do not print
+  private bytes, track plaintext keys, or put the signer in CI secrets/environment.
 - Verify the existing ACME credential, public DNS challenge authority, and
   public-resolver reachability without exposing credentials. DNS-01 does not
   require opening port 80 or publishing a public cache A record.
-- Prepare reviewed `enable = true`, the real public key, and **an empty
-  `pullOnlyHosts` list**. Activate **Link only** with the established single-host
-  deployment procedure from the approved candidate. Leave all three client
-  systems unchanged. Coordinate workflow publication: merging enabled generated
-  workflow steps can start real preparation even with promotion off. Do not
-  publish them before Link and the runner gates are ready and builds authorized.
-- Verify runtime bindings, untrusted service user/credential handling,
-  public-key agreement, TLS/hostname/chain for `nix-cache.nyc.finnrut.is`, exact
-  nginx and early-firewall ACLs, accepted HTTP Host with optional `:5050`, rejected
-  other Host values, allowed cache protocol paths, and denied writes/query
-  strings/log paths.
-  Include unauthorized LAN and WireGuard sources. Demonstrate missing/invalid
-  signer isolation under an approved failure test without disrupting unrelated
-  nginx sites. Never bypass TLS or widen the ACL to make a probe pass.
+- With separate deployment approval, use the established single-host procedure
+  for **Link only**. Leave all three clients unchanged. Coordinate any push to
+  `main`: preparation can run even with promotion off, and the new helper needs
+  the `/harmonia/` route before its first run.
+- Verify loopback-only backends, Link's two daemon URLs, service isolation,
+  signing-key agreement, TLS chain and hostname, and exact firewall/nginx ACLs.
+  Check the expected Host with and without `:5050`; reject other hosts, writes,
+  unexpected queries, log paths, and unauthorized LAN and WireGuard sources.
+- Distinguish a Link-local hit from a public-only path on the aggregate route.
+  Verify the latter cannot satisfy a missing Harmonia path through `/harmonia/`.
+  Check metadata **and NARs**, including relative URLs under the prefix and old
+  cached URLs at the root. Test missing/invalid signer isolation only in an
+  approved failure test without disrupting unrelated nginx sites. Never bypass
+  TLS or widen the ACL to make a probe pass.
 
 ### 3. Prove real three-host preparation and storage headroom
 
@@ -435,13 +463,15 @@ and return the missing setup to Fixer. Verify `ip -4 route get 192.168.6.6` and 
 observed source/return path to TCP/5050 against the exact ACL—not a guessed NAT
 address.
 
+Confirm the client can read `/nix-cache-info` but not `/harmonia/nix-cache-info`.
 Use the [explicit-output payload below](#copy-only-payload-for-an-authorized-proof).
 It writes to the client's store, but must not build, switch profiles, or activate
-a system. Record whole-closure availability and native signature/content evidence,
-not just a successful no-op on an already-warm store. In approved disposable
-negative fixtures, missing dependencies, unsigned input-addressed objects, wrong
-keys, TLS failure, and unavailable Link must fail without build fallback or
-activation; never damage the live cache to create a negative test.
+a system. A cold copy tests the aggregate route, **not** Link-only signing or the
+client's default priority order. Retain the separate stage 3 proof. In approved
+disposable fixtures, a dependency absent from all routed sources, an unsigned
+input-addressed object, an untrusted signature, TLS failure, or unavailable Link
+must stop the copy without build fallback or activation. Never damage the live
+cache to create a negative test.
 
 Only after `impa` passes, repeat for **`iot`**, then **`marin`**, using each host's
 recorded output and observed route. A single-host pass is not proof of all three
@@ -485,8 +515,8 @@ path. Recheck the selected Nix package and upstream behavior when the lock chang
 
 Cache enablement alone does not set those strict job/fallback values. The optional
 `pullOnlyHosts` policy applies them per host, with no distributed builders and
-public caches retained. Leave it empty until the adapter below is approved and
-tested. The no-build contract comes from **evaluation with IFD disabled followed
+the same two substituters. Leave it empty until the adapter below is approved
+and tested. The no-build contract comes from **evaluation with IFD disabled followed
 by copying an explicit output**, not from passing a flake installable to a build
 command with different settings.
 
@@ -524,7 +554,9 @@ nix eval --no-update-lock-file --no-write-lock-file \
   .#nixosConfigurations.impa.config.system.build.toplevel.outPath
 ```
 
-After checking that result against the ready manifest, the copy-only payload is:
+After matching the output to the ready manifest, copy from the **client-facing
+root**, not the manifest's Link-only `cache` URL. This explicitly selects the
+source; it is not an ordinary priority-based substitution:
 
 ```fish
 set toplevel /nix/store/REPLACE_WITH_VERIFIED_SYSTEM_OUTPUT

@@ -19,6 +19,7 @@ rec {
     # Service identity, independent of the host that currently serves it.
     cacheHost = "nix-cache.nyc.finnrut.is";
     cachePort = 5050;
+    proofPrefix = "/harmonia";
   };
 
   # `configurations/nixos/iso` builds an installer image nothing deploys, so it

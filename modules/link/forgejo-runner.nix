@@ -268,13 +268,9 @@ in
       };
 
       nix.settings = {
-        # The repo sets abort-on-warn = true globally, and flake.nix carries
-        # nixConfig.extra-substituters. For an untrusted client Nix warns that
-        # it is ignoring those settings, and that warning is then fatal — so an
-        # untrusted runner cannot build this flake at all. Turning abort-on-warn
-        # off is not the fix: the warning is true, and CI would just build
-        # slowly without the flake's substituters. The runner is registered for
-        # tunnel/infra only; workflow contributors there can still use this trust.
+        # The flake still sets extra-trusted-public-keys with abort-on-warn.
+        # Keep runner trust scoped to tunnel/infra; workflow contributors there
+        # can still use this trust. Link's daemon controls the substituter list.
         trusted-users = [ "forgejo-runner-link" ];
         # /nix on link runs close to full and is shared with the game library.
         # Same lever modules/ci.nix already uses on the GitHub runners: collect

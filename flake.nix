@@ -24,16 +24,6 @@
     abort-on-warn = true;
     allow-import-from-derivation = false;
     extra-experimental-features = [ "pipe-operators" ];
-    extra-substituters = [
-      "https://yazi.cachix.org"
-      "https://helix.cachix.org"
-      "https://cache.nixos.org"
-      "https://nix-community.cachix.org"
-      "https://hyprland.cachix.org"
-      "https://anyrun.cachix.org"
-      "https://prismlauncher.cachix.org"
-      "https://nix-gaming.cachix.org"
-    ];
     extra-trusted-public-keys = [
       "yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k="
       "helix.cachix.org-1:ejp9KQpR1FBI2onstMQ34yogDm4OgU2ru6lIwPvuCVs="
