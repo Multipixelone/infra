@@ -71,13 +71,43 @@ in
       home = config.users.users.${username}.home;
       vault = "${home}/Documents/commonplace";
       ocrState = "${home}/.local/state/commonplace-ocr";
-      python = pkgs.python3.withPackages (ps: [
+      models = "/media/Data/ollama-trial.2ohKYWML/models";
+      daemon = "commonplace-ocr-ollama";
+      runtime = "user-runtime-dir@1000.service";
+      ocrUnit = {
+        ConditionPathExists = [
+          "${ocrState}.ids"
+          "${ocrState}.attest"
+        ];
+        ConditionPathIsMountPoint = "/media/Data";
+        RequiresMountsFor = [
+          "/media/Data"
+          home
+        ];
+      };
+      ocrService = {
+        Type = "exec";
+        User = username;
+        Slice = "commonplace-ocr.slice";
+        PrivateNetwork = true;
+        ReadOnlyPaths = [ models ];
+        NoNewPrivileges = true;
+        UMask = "0077";
+        LimitCORE = 0;
+        StandardOutput = "null";
+        StandardError = "null";
+        Restart = "on-failure";
+        RestartSec = "60s";
+      };
+      pythonPackages = ps: [
         ps.jsonschema
         ps.referencing
         ps.rfc3339-validator
         ps.pyyaml
         ps.tzdata
-      ]);
+      ];
+      python = pkgs.python3.withPackages pythonPackages;
+      ocrPython = pkgs.python3.withPackages (ps: pythonPackages ps ++ [ ps.pillow ]);
       serve = pkgs.writeShellScript "commonplace-notebook-serve" ''
         set -eu
         gateway_uid=$(${pkgs.coreutils}/bin/id -u ${gateway})
@@ -110,7 +140,7 @@ in
 
         try:
             if grp.getgrnam('${desktop}').gr_gid not in os.getgroups():
-                sys.exit('commonplace.ocr: refresh user manager group membership')
+                raise ValueError
             state = '${ocrState}'
             queue, handoff = private(state + '.ids')
             installations = private(state + '.attest')
@@ -118,17 +148,27 @@ in
                     or not re.fullmatch('handoff_id=[0-9a-f]{64}', handoff)
                     or not installations or not all(re.fullmatch('inst-[0-9a-f]{32}', i) for i in installations)):
                 raise ValueError
+            # Preserve the desktop plugin's socket outside the system service's /run.
+            runtime = f'/run/user/{os.geteuid()}'
+            directory = runtime + '/commonplace-ocr'
+            for path in (runtime, directory):
+                if path == directory:
+                    try:
+                        os.mkdir(path, 0o700)
+                    except FileExistsError:
+                        pass
+                info = os.lstat(path)
+                if info.st_uid != os.geteuid() or info.st_mode != stat.S_IFDIR | 0o700:
+                    raise ValueError
             sys.argv = [
                 'commonplace.ocr', 'serve', '--state-dir', state,
                 '--queue-id', queue.split('=')[1], '--handoff-id', handoff.split('=')[1],
                 '--sync-root', '${vault}', '--vault', '${vault}',
                 '--publisher-socket', '${exportSocket}', '--publisher-uid', str(pwd.getpwnam('${publisher}').pw_uid),
-                '--desktop-socket', os.environ['RUNTIME_DIRECTORY'] + '/desktop.sock',
+                '--desktop-socket', directory + '/desktop.sock',
                 '--desktop-uid', str(os.geteuid()),
-                '--enrichment-lock', os.environ['XDG_STATE_HOME'] + '/commonplace-enrich/enrich.db.lock',
-                '--runtime', 'podman',
-                '--image', 'sha256:bdd2c7aafe17ed1c6b45a62645f56e6341691fc803779143aca5180e2454a1fd',
-                '--model-sha256', '8d4e11866d2c4a4264f049f157857cdf18f6baf33b802588f7a054305d8bd003',
+                '--enrichment-lock', '${home}/.local/state/commonplace-enrich/enrich.db.lock',
+                '--model-sha256', '5d3a868749a403d148ef4fe502f066622cdebaa1054c663ba52865a8d1885724',
             ]
             for installation in installations:
                 sys.argv.extend(['--attest', installation])
@@ -140,6 +180,10 @@ in
     in
     lib.mkIf (cfg.destination != null) {
       assertions = [
+        {
+          assertion = cfg.active -> pkgs.ollama-rocm.version == "0.40.26";
+          message = "Commonplace GLM-OCR requires Ollama 0.40.26.";
+        }
         {
           assertion = privateApiEnabled;
           message = "Commonplace notebook authority requires commonplace.privateApi.enable.";
@@ -170,41 +214,66 @@ in
         "d ${exportDir} 2710 ${publisher} ${desktop} -"
       ];
 
-      home-manager.users.${username}.systemd.user.services.commonplace-ocr = lib.mkIf cfg.active {
-        Unit = {
-          Description = "Commonplace local handwriting recognition";
-          ConditionPathExists = [
-            "${ocrState}.ids"
-            "${ocrState}.attest"
+      systemd.slices.commonplace-ocr = lib.mkIf cfg.active {
+        description = "Commonplace handwriting recognition limits";
+        sliceConfig = {
+          CPUQuota = "100%";
+          MemoryMax = "12G";
+          MemorySwapMax = 0;
+        };
+      };
+
+      systemd.services.${daemon} = lib.mkIf cfg.active {
+        description = "Private native Ollama for Commonplace handwriting recognition";
+        wantedBy = [ "multi-user.target" ];
+        unitConfig = ocrUnit;
+        environment = {
+          HOME = "/run/${daemon}";
+          OLLAMA_HOST = "127.0.0.1:11434";
+          OLLAMA_MODELS = models;
+          OLLAMA_NO_CLOUD = "1";
+          OLLAMA_NOPRUNE = "1";
+          OLLAMA_DEBUG = "0";
+          OLLAMA_NUM_PARALLEL = "1";
+          OLLAMA_MAX_LOADED_MODELS = "1";
+        };
+        serviceConfig = ocrService // {
+          ExecStart = "${pkgs.ollama-rocm}/bin/ollama serve";
+          RuntimeDirectory = daemon;
+          RuntimeDirectoryMode = "0700";
+          ProtectHome = true;
+          ProtectSystem = "strict";
+          PrivateTmp = true;
+          SupplementaryGroups = [
+            "render"
+            "video"
           ];
         };
-        Install.WantedBy = [ "default.target" ];
-        Service = {
-          Type = "exec";
+      };
+
+      systemd.services.commonplace-ocr = lib.mkIf cfg.active {
+        description = "Commonplace local handwriting recognition";
+        # Pull the worker back on every daemon start, including crash recovery.
+        wantedBy = [ "${daemon}.service" ];
+        bindsTo = [ "${daemon}.service" ];
+        partOf = [ "${daemon}.service" ];
+        requires = [ runtime ];
+        after = [
+          "${daemon}.service"
+          runtime
+        ];
+        unitConfig = ocrUnit // {
+          JoinsNamespaceOf = "${daemon}.service";
+        };
+        environment.COMMONPLACE_OCR_MODELS = models;
+        serviceConfig = ocrService // {
           WorkingDirectory = "${vault}/.commonplace";
-          ExecStart = "${python}/bin/python3 -I -B ${ocr}";
-          RuntimeDirectory = "commonplace-ocr";
-          RuntimeDirectoryMode = "0700";
-          UMask = "0077";
-          LimitCORE = 0;
-          StandardOutput = "null";
-          Restart = "on-failure";
-          RestartSec = "60s";
+          ExecStart = "${ocrPython}/bin/python3 -I -B ${ocr}";
           TimeoutStopSec = "infinity";
-          # Rootless Podman needs the host user namespace, subordinate ID
-          # ranges (owner.nix) and privileged newuidmap/newgidmap wrappers.
-          Environment = [
-            "PATH=${
-              lib.makeBinPath [ config.virtualisation.podman.package ]
-            }:/run/wrappers/bin:/run/current-system/sw/bin"
-            "XDG_RUNTIME_DIR=%t"
-            "XDG_STATE_HOME=%S"
-            "HOME=%h"
-            "USER=%u"
-          ];
           UnsetEnvironment = "PYTHONPATH NIX_PYTHONPATH NIX_PYTHONPREFIX NIX_PYTHONEXECUTABLE";
         };
       };
+
       # The users activation step reapplies 0700. Restore only the mask of
       # the exact publisher ACL provisioned during the offline bind. Never
       # create an ACL or unmask a group or an unrelated named principal.

@@ -34,13 +34,29 @@ let
   check =
     infra: authority: publishing:
     let
-      link = infra.flake.nixosConfigurations.link.config;
+      host = infra.flake.nixosConfigurations.link;
+      link = host.config;
+      ollama = host.pkgs.ollama-rocm;
       inherit (link.systemd) services;
       inherit (infra.flake.meta.owner) username;
       desktopGroups = link.users.users.${username}.extraGroups;
       userServices = link.home-manager.users.${username}.systemd.user.services;
       gateway = services.commonplace-private-api.serviceConfig;
-      publisher = services.commonplace-notebook.serviceConfig;
+      publication = services.commonplace-notebook;
+      publisher = publication.serviceConfig;
+      worker = services.commonplace-ocr;
+      daemon = services.commonplace-ocr-ollama;
+      daemonUnit = "commonplace-ocr-ollama.service";
+      limits = link.systemd.slices.commonplace-ocr.sliceConfig;
+      models = worker.environment.COMMONPLACE_OCR_MODELS;
+      isolated =
+        unit:
+        unit.serviceConfig.User == username
+        && unit.serviceConfig.PrivateNetwork
+        && unit.serviceConfig.Slice == "commonplace-ocr.slice"
+        && unit.unitConfig.ConditionPathIsMountPoint == "/media/Data"
+        && lib.elem "/media/Data" (lib.toList unit.unitConfig.RequiresMountsFor)
+        && lib.elem models (lib.toList unit.serviceConfig.ReadOnlyPaths);
       notebookFlags = lib.filter (lib.hasPrefix "--notebook-") (lib.splitString " " gateway.ExecStart);
       hasRule = rule: lib.elem rule link.systemd.tmpfiles.rules;
     in
@@ -81,8 +97,33 @@ let
     &&
       lib.filter (lib.hasPrefix "d ${exportDir} ") link.systemd.tmpfiles.rules
       == lib.optional publishing "d ${exportDir} 2710 commonplace-notebook ${desktop} -"
-    && !(services ? commonplace-ocr)
-    && (userServices ? commonplace-ocr) == publishing
+    && !(userServices ? commonplace-ocr)
+    && (services ? commonplace-ocr) == publishing
+    && (services ? commonplace-ocr-ollama) == publishing
+    && (link.systemd.slices ? commonplace-ocr) == publishing
+    && (
+      !publishing
+      || (
+        lib.hasPrefix "/media/Data/" models
+        && daemon.environment.OLLAMA_MODELS == models
+        && isolated worker
+        && isolated daemon
+        && daemon.serviceConfig.ProtectHome
+        && worker.unitConfig.JoinsNamespaceOf == daemonUnit
+        && lib.elem daemonUnit worker.after
+        && daemon.environment.OLLAMA_HOST == "127.0.0.1:11434"
+        && daemon.environment.OLLAMA_NO_CLOUD == "1"
+        && daemon.environment.OLLAMA_NUM_PARALLEL == "1"
+        && ollama.version == "0.40.26"
+        && daemon.serviceConfig.ExecStart == "${ollama}/bin/ollama serve"
+        && limits.CPUQuota == "100%"
+        && limits.MemoryMax == "12G"
+        && toString limits.MemorySwapMax == "0"
+        && !lib.any (lib.hasPrefix "commonplace-ocr") (
+          publication.requires ++ publication.wants ++ publication.after ++ publication.bindsTo
+        )
+      )
+    )
     && (
       !publishing
       || (
@@ -108,13 +149,11 @@ in
         assert lib.assertMsg (check (variant {
           inherit destination;
         }) true false) "a destination alone must prepare authority and state without enabling publication";
-        assert lib.assertMsg (check
-          (variant {
+        assert lib.assertMsg
+          (check (variant {
             inherit destination ledgerId;
-          })
-          true
-          true
-        ) "bound notebooks require isolated RPC sockets, a desktop-only OCR export and a user OCR service";
+          }) true true)
+          "bound notebooks require isolated RPC sockets, a desktop-only OCR export and isolated native OCR services";
         assert lib.assertMsg (check
           (variant {
             inherit destination ledgerId;
