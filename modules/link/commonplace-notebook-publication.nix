@@ -112,6 +112,26 @@ in
         "d ${intake} 2710 ${publisher} ${rpc} -"
         "d ${decision} 2710 ${gateway} ${rpc} -"
       ];
+      # The users activation step reapplies 0700. Restore only the mask of
+      # the exact publisher ACL provisioned during the offline bind. Never
+      # create an ACL or unmask a group or an unrelated named principal.
+      system.activationScripts.commonplaceNotebookAccess = lib.mkIf cfg.active {
+        deps = [ "users" ];
+        text = ''
+          (
+            home=${lib.escapeShellArg config.users.users.${username}.home}
+            cd -P "$home" || exit 1
+            test "$PWD" = "$home" || exit 1
+            test "$(${pkgs.coreutils}/bin/stat -c %U .)" = ${lib.escapeShellArg username} || exit 1
+            uid=$(${pkgs.coreutils}/bin/id -u ${publisher}) || exit 1
+            acl=$(${pkgs.acl}/bin/getfacl -cpEn .) || exit 1
+            expected=$(printf 'user::rwx\nuser:%s:r-x\ngroup::---\nmask::---\nother::---' "$uid")
+            if test "$acl" = "$expected"; then
+              ${pkgs.acl}/bin/setfacl -n -m m::r-x . || exit 1
+            fi
+          ) || echo 'Commonplace notebook: could not restore home access' >&2
+        '';
+      };
       systemd.services.${gateway}.serviceConfig = lib.mkIf cfg.active {
         SupplementaryGroups = [ rpc ];
         ReadWritePaths = [ decision ];
