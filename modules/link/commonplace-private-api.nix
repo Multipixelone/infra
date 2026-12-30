@@ -9,7 +9,7 @@ let
   wakeDir = "/run/${wakeGroup}";
   wakeSocket = "${wakeDir}/wake.sock";
   # The push service's own module grants the socket group and ordering.
-  inherit (config.commonplace) push;
+  inherit (config.commonplace) notebook push;
   name = "commonplace-private-api";
   port = 8743;
 in
@@ -105,6 +105,12 @@ in
           ps.rfc3339-validator
         ];
         python = pkgs.python3.withPackages dependencies;
+        # System UIDs are allocated on Link, not known at evaluation time.
+        notebookGateway = pkgs.writeShellScript "commonplace-notebook-gateway" ''
+          set -eu
+          publisher_uid=$(${pkgs.coreutils}/bin/id -u ${notebook.runtime.publisher})
+          exec ${python}/bin/python3 "$@" --notebook-publisher-uid "$publisher_uid"
+        '';
         albumsPython = pkgs.python3.withPackages (
           ps:
           dependencies ps
@@ -326,7 +332,7 @@ in
               WorkingDirectory = sourceRoot;
               ExecStart = lib.escapeShellArgs (
                 [
-                  "${python}/bin/python3"
+                  (if notebook.active then notebookGateway else "${python}/bin/python3")
                   "-B"
                   "-s"
                   "-E"
@@ -351,6 +357,16 @@ in
                   wakeSocket
                   "--wake-grants"
                   wake.grantsPath
+                ]
+                ++ lib.optionals (notebook.destination != null) [
+                  "--notebook-destination"
+                  notebook.destination
+                ]
+                ++ lib.optionals notebook.active [
+                  "--notebook-socket"
+                  notebook.runtime.intakeSocket
+                  "--notebook-authority-socket"
+                  notebook.runtime.decisionSocket
                 ]
               );
 
@@ -398,7 +414,10 @@ in
               SystemCallFilter = [
                 "@system-service"
                 "~@privileged @resources"
-              ];
+              ]
+              # rpc._listener calls chown(dir_fd=..., follow_symlinks=False)
+              # even when setgid already gave the socket the intended group.
+              ++ lib.optional notebook.active "fchownat";
               MemoryMax = "256M";
               TasksMax = 32;
             };
