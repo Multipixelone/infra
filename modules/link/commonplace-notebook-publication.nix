@@ -9,6 +9,8 @@ let
   rpc = "${publisher}-rpc";
   intake = "/run/${publisher}-intake";
   decision = "/run/${publisher}-decision";
+  exportDir = "/run/${publisher}-ocr";
+  exportSocket = "${exportDir}/export.sock";
   state = "/home/.commonplace-link";
   identifier = lib.types.nullOr (lib.types.strMatching "[0-9a-f]{32}");
 in
@@ -66,7 +68,9 @@ in
   config.configurations.nixos.link.module =
     { config, pkgs, ... }:
     let
-      vault = "${config.users.users.${username}.home}/Documents/commonplace";
+      home = config.users.users.${username}.home;
+      vault = "${home}/Documents/commonplace";
+      ocrState = "${home}/.local/state/commonplace-ocr";
       python = pkgs.python3.withPackages (ps: [
         ps.jsonschema
         ps.referencing
@@ -78,12 +82,60 @@ in
         set -eu
         gateway_uid=$(${pkgs.coreutils}/bin/id -u ${gateway})
         desktop_gid=$(${python}/bin/python3 -I -B -c 'import grp; print(grp.getgrnam("${desktop}").gr_gid)')
-        exec ${python}/bin/python3 -B -s -E -m commonplace.notebook serve \
+        # A failed desktop lookup must not prevent intake or publication.
+        set --
+        if desktop_uid=$(${pkgs.coreutils}/bin/id -u ${lib.escapeShellArg username}); then
+          set -- --ocr-socket ${exportSocket} --ocr-uid "$desktop_uid"
+        fi
+        exec ${python}/bin/python3 -B -s -E -m commonplace.notebook serve "$@" \
           --state-dir ${state}/intake --output-state ${state}/output \
           --destination ${cfg.destination} --ledger-id ${cfg.ledgerId} \
           --vault ${lib.escapeShellArg vault} --desktop-gid "$desktop_gid" \
           --socket ${cfg.runtime.intakeSocket} --decision-socket ${cfg.runtime.decisionSocket} \
           --gateway-uid "$gateway_uid"
+      '';
+      # Keep private IDs out of the store, unit environment and process list.
+      # Run the existing CLI in-process from the same checkout as publication.
+      ocr = pkgs.writeText "commonplace-ocr-launch.py" ''
+        import grp, os, pwd, re, runpy, stat, sys
+
+        def private(path):
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as stream:
+                info = os.fstat(fd)
+                if (info.st_uid != os.geteuid() or info.st_nlink != 1
+                        or info.st_mode != stat.S_IFREG | 0o600 or info.st_size > 65536):
+                    raise ValueError
+                return stream.read().decode('ascii').splitlines()
+
+        try:
+            if grp.getgrnam('${desktop}').gr_gid not in os.getgroups():
+                sys.exit('commonplace.ocr: refresh user manager group membership')
+            state = '${ocrState}'
+            queue, handoff = private(state + '.ids')
+            installations = private(state + '.attest')
+            if (not re.fullmatch('queue_id=[0-9a-f]{64}', queue)
+                    or not re.fullmatch('handoff_id=[0-9a-f]{64}', handoff)
+                    or not installations or not all(re.fullmatch('inst-[0-9a-f]{32}', i) for i in installations)):
+                raise ValueError
+            sys.argv = [
+                'commonplace.ocr', 'serve', '--state-dir', state,
+                '--queue-id', queue.split('=')[1], '--handoff-id', handoff.split('=')[1],
+                '--sync-root', '${vault}', '--vault', '${vault}',
+                '--publisher-socket', '${exportSocket}', '--publisher-uid', str(pwd.getpwnam('${publisher}').pw_uid),
+                '--desktop-socket', os.environ['RUNTIME_DIRECTORY'] + '/desktop.sock',
+                '--desktop-uid', str(os.geteuid()),
+                '--enrichment-lock', os.environ['XDG_STATE_HOME'] + '/commonplace-enrich/enrich.db.lock',
+                '--runtime', 'podman',
+                '--image', 'sha256:e13c8a17968fa60cd825e45cdb6e94dcf68ccd3287609d44f6c92ef79cd1386e',
+                '--model-sha256', 'fc2264c69566594827b2c0649e7d7264bffe478e1f56e2a4c910033c3e1c5444',
+            ]
+            for installation in installations:
+                sys.argv.extend(['--attest', installation])
+        except Exception:
+            sys.exit('commonplace.ocr: private setup unavailable')
+        sys.path.insert(0, os.getcwd())
+        runpy.run_module('commonplace.ocr', run_name='__main__')
       '';
     in
     lib.mkIf (cfg.destination != null) {
@@ -114,7 +166,45 @@ in
         # 0710 plus setgid; rpc._listener also explicitly sets group and 0660.
         "d ${intake} 2710 ${publisher} ${rpc} -"
         "d ${decision} 2710 ${gateway} ${rpc} -"
+        # Only the export uses the desktop group, never intake or decision.
+        "d ${exportDir} 2710 ${publisher} ${desktop} -"
       ];
+
+      home-manager.users.${username}.systemd.user.services.commonplace-ocr = lib.mkIf cfg.active {
+        Unit = {
+          Description = "Commonplace local handwriting recognition";
+          ConditionPathExists = [
+            "${ocrState}.ids"
+            "${ocrState}.attest"
+          ];
+        };
+        Install.WantedBy = [ "default.target" ];
+        Service = {
+          Type = "exec";
+          WorkingDirectory = "${vault}/.commonplace";
+          ExecStart = "${python}/bin/python3 -I -B ${ocr}";
+          RuntimeDirectory = "commonplace-ocr";
+          RuntimeDirectoryMode = "0700";
+          UMask = "0077";
+          LimitCORE = 0;
+          StandardOutput = "null";
+          Restart = "on-failure";
+          RestartSec = "60s";
+          TimeoutStopSec = "infinity";
+          # Rootless Podman needs the host user namespace, subordinate ID
+          # ranges (owner.nix) and privileged newuidmap/newgidmap wrappers.
+          Environment = [
+            "PATH=${
+              lib.makeBinPath [ config.virtualisation.podman.package ]
+            }:/run/wrappers/bin:/run/current-system/sw/bin"
+            "XDG_RUNTIME_DIR=%t"
+            "XDG_STATE_HOME=%S"
+            "HOME=%h"
+            "USER=%u"
+          ];
+          UnsetEnvironment = "PYTHONPATH NIX_PYTHONPATH NIX_PYTHONPREFIX NIX_PYTHONEXECUTABLE";
+        };
+      };
       # The users activation step reapplies 0700. Restore only the mask of
       # the exact publisher ACL provisioned during the offline bind. Never
       # create an ACL or unmask a group or an unrelated named principal.
