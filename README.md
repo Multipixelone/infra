@@ -36,6 +36,7 @@ Built on top of [flake-parts](https://flake.parts/), this setup manages system c
 | `iot` | Old Dell laptop running IoT services | Dell | Inspiron 7559 | Server | None | IoT services |
 | `marin` | Mac Mini as Airport Express | Apple | Mac Mini | Server | None | Audio + home services |
 | `iphone` | Personal phone | Apple | iPhone | Mobile | - | - |
+| `boox` | E-ink tablet | Onyx | BOOX | Tablet | - | - |
 | `ipad` | Personal tablet | Apple | iPad | Tablet | - | - |
 | `minish` | NixOS-WSL instance on Windows | Microsoft | WSL2 | WSL | None | NixOS under Windows Subsystem for Linux |
 

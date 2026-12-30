@@ -278,6 +278,17 @@ in
         publicKey = "YHW9LGJkWRaa5GtBCmqFd1IVS9fyVRUP3orDXeCC8l8=";
       };
     };
+    boox = {
+      roles = [ "tablet" ];
+      description = "E-ink tablet";
+      manufacturer = "Onyx";
+      model = "BOOX";
+      readmeRole = "Tablet";
+      wireguard = {
+        ipv4Address = "10.100.0.51";
+        publicKey = "BB3LqFd8IsgL30BiF35jUpMqJFLznfWt7MX3/0bKlCc=";
+      };
+    };
     iphone = {
       roles = [ "mobile" ];
       description = "Personal phone";
