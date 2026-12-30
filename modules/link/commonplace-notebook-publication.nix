@@ -57,6 +57,9 @@ in
     };
   };
 
+  # Stable live destination. Keep publication inactive until the offline bind.
+  config.commonplace.notebook.destination = "d326c792068e47e8b9d0c8cc824d3650";
+
   config.configurations.nixos.link.module =
     { config, pkgs, ... }:
     let
