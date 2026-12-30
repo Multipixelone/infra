@@ -157,6 +157,26 @@ in
           imports = [ inputs.ncro.nixosModules.ncro ];
           config = lib.mkIf cfg.enable {
             nix.settings = clientSettings "http://${router}";
+            services.prometheus.scrapeConfigs = lib.mkAfter [
+              {
+                job_name = "ncro";
+                static_configs = [
+                  {
+                    targets = [ router ];
+                    labels.instance = "link";
+                  }
+                ];
+              }
+              {
+                job_name = "harmonia";
+                static_configs = [
+                  {
+                    targets = [ backend ];
+                    labels.instance = "link";
+                  }
+                ];
+              }
+            ];
             services.ncro = {
               enable = true;
               port = 5052;

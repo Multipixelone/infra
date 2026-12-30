@@ -95,6 +95,7 @@ in
           inherit histogramPanelTypes;
           inherit numericHeatmapScales;
           inherit minimumRateWindowSeconds;
+          linkCacheEnabled = config.linkCache.enable;
           targetlessPanelTypes = viz.targetlessTypes;
         }
       );
@@ -285,6 +286,10 @@ in
                             errors.append(f"{panel.get('title')}: endpoint aggregate must exclude diagnostic probe jobs")
             return errors
 
+
+        # Iterating registered dashboards alone cannot detect a dropped import.
+        if ("nix-cache.json" in dashboards) != config["linkCacheEnabled"]:
+            fail("nix-cache.json", "dashboard must be registered exactly when Link cache is enabled")
 
         for name, dashboard in sorted(dashboards.items()):
             # 42 is the final v1 dashboard schema. Emitting anything lower

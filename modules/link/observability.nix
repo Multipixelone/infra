@@ -571,7 +571,7 @@ let
     }
   ];
 
-  dashboards = {
+  baseDashboards = {
     "home.json" = viz.dashboard {
       uid = "home";
       title = "Home";
@@ -5396,6 +5396,12 @@ let
       ];
     };
   };
+
+  dashboards =
+    baseDashboards
+    // lib.optionalAttrs config.linkCache.enable {
+      "nix-cache.json" = import ../../lib/nix-cache-dashboard.nix { inherit lib; };
+    };
 
   expectedCidrs = [
     "192.168.3.0/24"
