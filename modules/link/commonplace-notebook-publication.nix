@@ -127,8 +127,8 @@ in
                 '--desktop-uid', str(os.geteuid()),
                 '--enrichment-lock', os.environ['XDG_STATE_HOME'] + '/commonplace-enrich/enrich.db.lock',
                 '--runtime', 'podman',
-                '--image', 'sha256:e13c8a17968fa60cd825e45cdb6e94dcf68ccd3287609d44f6c92ef79cd1386e',
-                '--model-sha256', 'fc2264c69566594827b2c0649e7d7264bffe478e1f56e2a4c910033c3e1c5444',
+                '--image', 'sha256:bdd2c7aafe17ed1c6b45a62645f56e6341691fc803779143aca5180e2454a1fd',
+                '--model-sha256', '8d4e11866d2c4a4264f049f157857cdf18f6baf33b802588f7a054305d8bd003',
             ]
             for installation in installations:
                 sys.argv.extend(['--attest', installation])
