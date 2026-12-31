@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.nixos.base = {
+  flake.modules.nixos.interactive = {
     security.sudo.enable = true;
     security.sudo-rs.enable = false;
     users.users.${config.flake.meta.owner.username}.extraGroups = [

@@ -45,7 +45,7 @@
         };
       };
 
-    flake.modules.nixos.base = nixosArgs: {
+    flake.modules.nixos.interactive = nixosArgs: {
       nixpkgs = {
         pkgs = withSystem nixosArgs.config.facter.report.system (psArgs: psArgs.pkgs);
         hostPlatform = nixosArgs.config.facter.report.system;

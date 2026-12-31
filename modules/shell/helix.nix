@@ -4,49 +4,13 @@
   withSystem,
   ...
 }:
-{
-  caches = [
-    {
-      url = "https://helix.cachix.org";
-      key = "helix.cachix.org-1:ejp9KQpR1FBI2onstMQ34yogDm4OgU2ru6lIwPvuCVs=";
-    }
-  ];
-  tack.inputs = {
-    helix = {
-      url = "github:spion/helix/textDocument/inlineCompletion";
-      group = "editor-tooling";
-      exclude_follow = [ "*" ];
-    };
-    catppuccin-helix = {
-      url = "github:catppuccin/helix";
-      type = "fetch";
-      group = "editor-tooling";
-    };
-    uwu-colors = {
-      url = "github:q60/uwu_colors";
-      group = "editor-tooling";
-      follows.nixpkgs = "nixpkgs";
-    };
-  };
-  perSystem.wrappers.packages.helix = true;
-  flake.wrappers.helix =
-    { pkgs, wlib, ... }:
+let
+  preferences =
+    pkgs:
     let
-      # Drop once nixpkgs stops pinning the insecure pnpm 11.27.0 for Vue.
-      vue-language-server =
-        (pkgs.vue-language-server.override { pnpm_11_27_0 = pkgs.pnpm_11; }).overrideAttrs
-          (old: {
-            # pnpm 11.29 validates workspace links during prune. Keep packages in place.
-            # https://github.com/NixOS/nixpkgs/pull/607459
-            preInstall = lib.concatStringsSep "\n" (
-              lib.filter (line: !lib.hasInfix "packages.dontpruneme" line) (lib.splitString "\n" old.preInstall)
-            );
-          });
       zellij-args = ":sh zellij run -c -f -x 10%% -y 10%% --width 80%% --height 80%% --";
     in
     {
-      imports = [ wlib.wrapperModules.helix ];
-      package = inputs.helix.packages.${pkgs.stdenv.hostPlatform.system}.default;
       themes = {
         catppuccin = builtins.readFile "${inputs.catppuccin-helix}/themes/default/catppuccin_mocha.toml";
       };
@@ -162,6 +126,51 @@
           };
         };
       };
+    };
+in
+{
+  caches = [
+    {
+      url = "https://helix.cachix.org";
+      key = "helix.cachix.org-1:ejp9KQpR1FBI2onstMQ34yogDm4OgU2ru6lIwPvuCVs=";
+    }
+  ];
+  tack.inputs = {
+    helix = {
+      url = "github:spion/helix/textDocument/inlineCompletion";
+      group = "editor-tooling";
+      exclude_follow = [ "*" ];
+    };
+    catppuccin-helix = {
+      url = "github:catppuccin/helix";
+      type = "fetch";
+      group = "editor-tooling";
+    };
+    uwu-colors = {
+      url = "github:q60/uwu_colors";
+      group = "editor-tooling";
+      follows.nixpkgs = "nixpkgs";
+    };
+  };
+  perSystem.wrappers.packages.helix = true;
+  flake.wrappers.helix =
+    { pkgs, wlib, ... }:
+    let
+      # Drop once nixpkgs stops pinning the insecure pnpm 11.27.0 for Vue.
+      vue-language-server =
+        (pkgs.vue-language-server.override { pnpm_11_27_0 = pkgs.pnpm_11; }).overrideAttrs
+          (old: {
+            # pnpm 11.29 validates workspace links during prune. Keep packages in place.
+            # https://github.com/NixOS/nixpkgs/pull/607459
+            preInstall = lib.concatStringsSep "\n" (
+              lib.filter (line: !lib.hasInfix "packages.dontpruneme" line) (lib.splitString "\n" old.preInstall)
+            );
+          });
+    in
+    {
+      imports = [ wlib.wrapperModules.helix ];
+      package = inputs.helix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      inherit (preferences pkgs) themes settings;
       languages =
         let
           prettier = {
@@ -409,6 +418,21 @@
     };
   nixpkgs.config.allowUnfreePackages = [ "replace" ];
   flake.modules = {
+    homeManager.shell =
+      { config, pkgs, ... }:
+      {
+        options.programs.helix.useDevelopmentWrapper = lib.mkEnableOption "the preconfigured Helix development wrapper";
+        config.programs.helix = lib.mkMerge [
+          {
+            enable = true;
+            defaultEditor = true;
+          }
+          # The wrapper already supplies its own config and theme files.
+          (lib.mkIf (!config.programs.helix.useDevelopmentWrapper) (
+            lib.recursiveUpdate (preferences pkgs) { settings.editor.lsp.enable = false; }
+          ))
+        ];
+      };
     homeManager.base =
       {
         pkgs,
@@ -432,7 +456,6 @@
             file = "${inputs.secrets}/github/copilot.age";
           };
         };
-        stylix.targets.helix.enable = false;
         # mimeApps is Linux-only (HM asserts platform); base also feeds darwin.
         xdg.mimeApps.defaultApplications = lib.mkIf pkgs.stdenv.hostPlatform.isLinux (
           lib.genAttrs [
@@ -452,9 +475,8 @@
           ] (_: [ "Helix.desktop" ])
         );
         programs.helix = {
-          enable = true;
+          useDevelopmentWrapper = true;
           package = withSystem pkgs.stdenv.hostPlatform.system (psArgs: psArgs.config.packages.helix);
-          defaultEditor = true;
         };
       };
   };

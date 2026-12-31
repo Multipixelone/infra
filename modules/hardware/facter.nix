@@ -11,7 +11,7 @@
     };
   };
   flake.modules = {
-    nixos.base = {
+    nixos.interactive = {
       imports = [ inputs.nixos-facter-modules.nixosModules.facter ];
       facter.detected.dhcp.enable = false;
     };

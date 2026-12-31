@@ -1,6 +1,7 @@
 { lib, config, ... }:
 {
   flake.modules.nixos.wifi = {
+    services.resolved.enable = lib.mkDefault true;
     networking.networkmanager = {
       enable = true;
       wifi.backend = lib.mkDefault "iwd"; # Faster and more reliable than wpa_supplicant

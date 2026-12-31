@@ -25,6 +25,7 @@
           "${config.home.homeDirectory}/Library/Application Support";
     in
     {
+      programs.git.lfs.enable = true;
       home.sessionVariables = lib.mkIf cfg.enable {
         LG_CONFIG_FILE = lib.mkForce (
           lib.concatStringsSep "," (
@@ -33,33 +34,32 @@
           )
         );
       };
-
-      programs = {
-        lazygit = {
-          enable = true;
-          settings = {
-            notARepository = "quit";
-            disableStartupPopups = true;
-            gui = {
-              nerdFontsVersion = "3";
-              showBranchCommitHash = true;
-            };
+    };
+  flake.modules.homeManager.shell = {
+    programs = {
+      lazygit = {
+        enable = true;
+        settings = {
+          notARepository = "quit";
+          disableStartupPopups = true;
+          gui = {
+            nerdFontsVersion = "3";
+            showBranchCommitHash = true;
           };
         };
-        delta = {
-          enable = true;
-          enableGitIntegration = true;
-        };
-        git = {
-          lfs.enable = true;
-
-          ignores = [
-            "result"
-            "result-*"
-            ".slim"
-            ".claude/settings.local.json"
-          ];
-        };
+      };
+      delta = {
+        enable = true;
+        enableGitIntegration = true;
+      };
+      git = {
+        ignores = [
+          "result"
+          "result-*"
+          ".slim"
+          ".claude/settings.local.json"
+        ];
       };
     };
+  };
 }

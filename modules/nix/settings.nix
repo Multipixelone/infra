@@ -28,7 +28,7 @@
       extra-system-features = [ "recursive-nix" ];
     };
     flake.modules = {
-      nixos.base.nix = {
+      nixos.interactive.nix = {
         inherit (config.nix) settings;
       };
 

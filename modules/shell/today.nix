@@ -6,6 +6,21 @@
       packages.today = pkgs.callPackage ../../pkgs/today { };
     };
 
+  flake.modules.homeManager.shell =
+    { lib, pkgs, ... }:
+    {
+      options.programs.today = {
+        package = lib.mkOption {
+          type = lib.types.package;
+          default = withSystem pkgs.stdenv.hostPlatform.system ({ config, ... }: config.packages.today);
+          defaultText = lib.literalExpression "self.packages.\${system}.today";
+          description = "The Today package to use for the CLI, refresh, and prompt adapters.";
+        };
+        starship.enable = lib.mkEnableOption "the cache-only Today countdown in the Starship right prompt";
+        zellij.enable = lib.mkEnableOption "the cache-only Today countdown in the Zellij status bar";
+      };
+    };
+
   flake.modules.homeManager.base =
     {
       config,
@@ -145,12 +160,6 @@
     {
       options.programs.today = {
         enable = lib.mkEnableOption "the Today command for local CommuteCompass snapshots";
-        package = lib.mkOption {
-          type = lib.types.package;
-          default = withSystem hostPlatform.system ({ config, ... }: config.packages.today);
-          defaultText = lib.literalExpression "self.packages.\${system}.today";
-          description = "The Today package to use for the CLI, refresh, and prompt adapters.";
-        };
         refresh = {
           enable = lib.mkEnableOption "the Linux user timer that refreshes Today from an authorized Unix socket";
           socketPath = lib.mkOption {
@@ -226,8 +235,6 @@
             At most 64 entries and 64 KiB of UTF-8 JSON.
           '';
         };
-        starship.enable = lib.mkEnableOption "the cache-only Today countdown in the Starship right prompt";
-        zellij.enable = lib.mkEnableOption "the cache-only Today countdown in the Zellij status bar";
       };
 
       config = lib.mkMerge [

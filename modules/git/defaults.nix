@@ -1,6 +1,6 @@
 { config, lib, ... }:
 {
-  flake.modules.homeManager.base.programs.git = {
+  flake.modules.homeManager.shell.programs.git = {
     settings = {
       core = {
         editor = "hx";

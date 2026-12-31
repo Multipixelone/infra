@@ -1,12 +1,9 @@
 { inputs, ... }:
 {
   flake.modules.nixos.base =
-    { config, lib, ... }:
+    { config, ... }:
     {
-      # Declaration and consumers move together: `nix.extraOptions` is
-      # types.lines, so a forced `!include ${config.age.secrets.nix.path}`
-      # would still be evaluated with the secret gone.
-      config = lib.mkIf (!config.infra.installerMedia) {
+      config = {
         age.secrets = {
           "nix" = {
             file = "${inputs.secrets}/github/nix.age";

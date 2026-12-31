@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.base =
+  flake.modules.homeManager.shell =
     {
       pkgs,
       lib,
@@ -19,7 +19,6 @@
           BAT_PAGER = "${ovCommand} --quit-if-one-screen --header 3";
         };
         packages = with pkgs; [
-          delta
           ov
         ];
       };

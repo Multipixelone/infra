@@ -36,7 +36,27 @@ let
 in
 {
   flake.modules = {
+    nixos.deployAccess = {
+      services.openssh = {
+        enable = true;
+        openFirewall = true;
+        allowSFTP = true;
+
+        settings = {
+          PasswordAuthentication = false;
+          PermitRootLogin = "prohibit-password";
+        };
+      };
+
+      # Root login is deploy-only, and every deploy originates on the WireGuard
+      # mesh or the home LAN.
+      users.users.root.openssh.authorizedKeys.keys = [
+        ''from="10.100.0.0/24,192.168.0.0/16" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOVPE0NP1EtHnnzhBXZ4Cz6YAw/ZaEFUA8T6YvtnzGcK colmena-deploy''
+      ];
+    };
+
     nixos.base = {
+      imports = [ config.flake.modules.nixos.deployAccess ];
       config = {
         programs.mosh = {
           enable = true;
@@ -49,15 +69,6 @@ in
         environment.sessionVariables.MOSH_SERVER_NETWORK_TMOUT = "172800";
 
         services.openssh = {
-          enable = true;
-          openFirewall = true;
-          allowSFTP = true;
-
-          settings = {
-            PasswordAuthentication = false;
-            PermitRootLogin = "prohibit-password";
-          };
-
           extraConfig = ''
             Include /etc/ssh/sshd_config.d/*
           '';
@@ -70,12 +81,6 @@ in
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICyIzZ3DY1XXqW77DjjHgw5hcxDkmdFYcPPRj4Wv0arr tunnel@hylia"
           "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBK7HXtVv6LFt7sH5QUrj80iqtaUmYJuf7eBwmsdzni7epBfrX2iyZzzXtIDSdgPaOhSJp5FJIkBvA6UMMkveYbM= iphone"
           "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBBGm2epY8mE3z7qoL10fXmBuv4EPHnQoqJoYrL9TgfJwhnZMsaf1FQ2jalGSCE6T+QuYF/WM+bIWxZiYrT/XisM= ipad"
-        ];
-
-        # Root login is deploy-only, and every deploy originates on the WireGuard
-        # mesh or the home LAN.
-        users.users.root.openssh.authorizedKeys.keys = [
-          ''from="10.100.0.0/24,192.168.0.0/16" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOVPE0NP1EtHnnzhBXZ4Cz6YAw/ZaEFUA8T6YvtnzGcK colmena-deploy''
         ];
 
         # ssh matches known_hosts on the address it dialled, and colmena dials the

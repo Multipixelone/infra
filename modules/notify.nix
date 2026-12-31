@@ -41,9 +41,7 @@ in
       };
     in
     {
-      # The unit reads the secret's .path, so it has to be suppressed with the
-      # declaration on installer media rather than left dangling.
-      config = lib.mkIf (!config.infra.installerMedia) {
+      config = {
         # Env file with TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID. Moved here from
         # modules/link/deadman.nix so every NixOS host can alert; the .age is
         # already encrypted to every system key, so widening the tier needed no

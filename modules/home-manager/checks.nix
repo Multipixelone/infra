@@ -10,6 +10,7 @@
     lib.optionalAttrs (lib.hasSuffix "-linux" system) {
       checks =
         {
+          shell = with config.flake.modules.homeManager; [ shell ];
           base = with config.flake.modules.homeManager; [ base ];
           gui = with config.flake.modules.homeManager; [
             base

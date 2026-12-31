@@ -1,11 +1,15 @@
 { config, lib, ... }:
 {
+  flake.modules.homeManager.shell.home = {
+    username = lib.mkDefault config.flake.meta.owner.username;
+    homeDirectory = lib.mkDefault "/home/${config.flake.meta.owner.username}";
+  };
+
   flake.modules.homeManager.base =
     { pkgs, ... }:
     {
+      imports = [ config.flake.modules.homeManager.shell ];
       home = {
-        username = config.flake.meta.owner.username;
-        homeDirectory = lib.mkDefault "/home/${config.flake.meta.owner.username}";
         extraOutputsToInstall = [
           "doc"
           "devdoc"

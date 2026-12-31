@@ -15,7 +15,7 @@ let
 in
 {
   flake.modules = {
-    nixos.base = polyModule;
+    nixos.interactive = polyModule;
     homeManager.base = polyModule;
     nixOnDroid.base = polyModule;
   };

@@ -6,6 +6,22 @@
         file = "${inputs.secrets}/atuin.age";
       };
     };
+    programs.atuin.settings = {
+      key_path = hmArgs.config.age.secrets."atuin".path;
+
+      auto_sync = true;
+      sync_frequency = "5m";
+      sync_address = "https://api.atuin.sh";
+
+      ai.enabled = true;
+    };
+    # Hex PTY proxy — must come before atuin init so the popup
+    # renders over output without clearing the terminal.
+    programs.fish.interactiveShellInit = hmArgs.lib.mkBefore ''
+      ${hmArgs.lib.getExe hmArgs.config.programs.atuin.package} hex init fish | source
+    '';
+  };
+  flake.modules.homeManager.shell = { lib, ... }: {
     # Daemon disabled — unreliable with nix-managed shells and direnv workflows
     # (socket lifecycle mismatches, stale processes after rebuilds).
     # To re-enable: set daemon.enable = true, search_mode = "daemon-fuzzy",
@@ -18,11 +34,8 @@
       settings = {
         update_check = false;
 
-        key_path = hmArgs.config.age.secrets."atuin".path;
-
-        auto_sync = true;
-        sync_frequency = "5m";
-        sync_address = "https://api.atuin.sh";
+        auto_sync = lib.mkDefault false;
+        ai.enabled = lib.mkDefault false;
 
         history_filter = [
           "^z(i)? .*"
@@ -43,16 +56,7 @@
         # daemon = {
         #   autostart = true;
         # };
-
-        ai = {
-          enabled = true;
-        };
       };
     };
-    # Hex PTY proxy — must come before atuin init so the popup
-    # renders over output without clearing the terminal.
-    programs.fish.interactiveShellInit = hmArgs.lib.mkBefore ''
-      ${hmArgs.lib.getExe hmArgs.config.programs.atuin.package} hex init fish | source
-    '';
   };
 }

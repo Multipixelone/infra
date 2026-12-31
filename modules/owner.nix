@@ -8,10 +8,15 @@
     };
 
     modules = {
-      nixos.base = {
+      nixos.interactive = {
         users.users.${config.flake.meta.owner.username} = {
           isNormalUser = true;
           initialPassword = "";
+        };
+      };
+
+      nixos.base = {
+        users.users.${config.flake.meta.owner.username} = {
           # required options for quadlet-nix
           linger = true; # start pods before user logs in
           autoSubUidGidRange = true;

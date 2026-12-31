@@ -92,6 +92,10 @@ That forces the whole module system without building anything. Do not run
 just iso
 ```
 
+The installer opens a Fish console, not a desktop. It shares `nixos.interactive`
+and `homeManager.shell` with installed hosts. Put portable defaults there and
+keep credentials, sync and development tools on `base`. Use `nmtui` for Wi-Fi.
+
 The result is portable recovery media and deliberately carries no machine's
 hardware report, so the same stick works for every host. Boot the target from
 it and record, without guessing:
@@ -107,6 +111,10 @@ everything else, and an uncommitted one silently leaves `diskDevice` null and
 disko unconfigured.
 
 ## 4. Install
+
+The installer accepts the Colmena deploy key from the home LAN or WireGuard
+mesh. When targeting a bare IP, load `~/.ssh/colmena` into your SSH agent
+with `ssh-add ~/.ssh/colmena` first; the host alias won't select it for you.
 
 ```
 just install newhost 192.168.6.60

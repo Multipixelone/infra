@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.base = _: {
+  flake.modules.homeManager.shell = _: {
     programs = {
       ripgrep.enable = true;
       fd.enable = true;

@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.base =
+  flake.modules.homeManager.shell =
     {
       config,
       lib,
@@ -8,6 +8,7 @@
     }:
     let
       today = config.programs.today;
+      colors = config.lib.stylix.colors or config.lib.shellColors;
     in
     {
       programs.starship = {
@@ -161,7 +162,7 @@
                   ${lib.getExe' pkgs.coreutils "env"} XDG_CACHE_HOME=${lib.escapeShellArg config.xdg.cacheHome} \
                   ${lib.getExe today.package} --prompt </dev/null 2>/dev/null
               '';
-              style = "bold #${config.lib.stylix.colors.base0C}";
+              style = "bold #${colors.base0C}";
               format = "([$output]($style) )";
             };
           };

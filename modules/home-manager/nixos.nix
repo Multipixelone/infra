@@ -6,7 +6,7 @@
 }:
 {
   flake.modules.nixos = {
-    base = {
+    interactive = {
       imports = [ inputs.home-manager.nixosModules.home-manager ];
 
       home-manager = {
@@ -25,7 +25,6 @@
                 home.stateVersion = osConfig.system.stateVersion;
               }
             )
-            config.flake.modules.homeManager.base
           ];
 
           # stylix HM modules add nixpkgs.overlays unconditionally,
@@ -34,6 +33,12 @@
           nixpkgs.overlays = lib.mkForce null;
         };
       };
+    };
+    base = {
+      imports = [ config.flake.modules.nixos.interactive ];
+      home-manager.users.${config.flake.meta.owner.username}.imports = [
+        config.flake.modules.homeManager.base
+      ];
     };
     pc = {
       home-manager.users.${config.flake.meta.owner.username} = {

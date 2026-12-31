@@ -1,3 +1,3 @@
 {
-  flake.modules.homeManager.base.programs.git.enable = true;
+  flake.modules.homeManager.shell.programs.git.enable = true;
 }
