@@ -8,7 +8,7 @@
       ];
       systemd.user.services.obsidian = {
         Unit = {
-          Description = "Obsidian always-on (CLI + REST API)";
+          Description = "Obsidian session startup (CLI + REST API)";
           After = [ "graphical-session.target" ];
           PartOf = [ "graphical-session.target" ];
           ConditionEnvironment = "WAYLAND_DISPLAY";
@@ -17,7 +17,8 @@
         Service = {
           Type = "simple";
           ExecStart = lib.getExe pkgs.obsidian;
-          Restart = "always";
+          # A second launch hands off to the running instance and exits successfully.
+          Restart = "on-failure";
           RestartSec = 10;
         };
       };
