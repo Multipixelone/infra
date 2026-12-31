@@ -124,6 +124,38 @@ and restic -r "$repo" restore $snap --target "$stage" --verify
 
 Inspect staged contents and ownership. Never restore in place.
 
+## Preview a blank replacement disk
+
+`lib/recovery-disko.nix` describes a **new whole-disk GPT**, not repair or
+migration. Applying it would erase existing partitions. It is separate from
+`just install`; it neither preserves UUIDs nor updates host declarations.
+Review new identifiers and mounts before boot. From a full checkout, evaluate
+only (dummy device, no disk access by Disko):
+
+```fish
+nix eval --impure --json --expr '
+  let
+    nixpkgs = (import ./.tack).nixpkgs;
+    lib = nixpkgs.lib;
+    host = "marin";
+    device = "/dev/disk/by-id/EXAMPLE";
+    espSize = "1G";
+    confirm = "ERASE marin /dev/disk/by-id/EXAMPLE";
+  in import ./lib/recovery-disko.nix {
+    inherit lib host device espSize confirm;
+    swapSize = "8G";
+  }'
+```
+
+`confirm` must match `ERASE ${host} ${device}` exactly. This checks text, not
+identity, emptiness or capacity. Sizes are positive integer strings ending in
+`M` or `G`; supply `swapSize` only for `marin` and `zelda` (required for both).
+
+- `iot` uses ext4. `impa` reuses its Disko layout with the supplied disk and ESP size.
+- `link` covers only the OS disk and ESP. Plan external `/nix`, data and swap separately.
+- `zelda` is Linux-only: no Windows preservation. Disable resume until the new
+  resume device and swapfile offset have been verified and configured.
+
 ## Install over SSH instead (destructive)
 
 Only with explicit wipe approval, verified backups and an already declared

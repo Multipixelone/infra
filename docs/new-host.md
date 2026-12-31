@@ -7,9 +7,10 @@ NYC edge cutover and refers back here for everything below.
 
 Two facts govern the whole sequence and explain most of its ordering:
 
-- **Nix cannot see untracked files.** A dirty flake source drops files git does
-  not track, so a new `modules/<host>/*.nix` does nothing at all until it is
-  `git add`ed. Every step that creates a file ends with a `git add`.
+- **The local Git-backed flake ignores untracked files.** Stage new modules
+  with `git add` before evaluating. Nix sees working-tree edits to tracked
+  files, even when unstaged or uncommitted. Review the working tree as well
+  as the commit you intend to install.
 - **agenix enrolment must precede the first secret-bearing deploy.** A host that
   is in no recipient list still deploys successfully and then half-activates:
   `age --decrypt` fails, the activation script's `ERR` trap sets status 1, and
@@ -66,10 +67,11 @@ One concern per file, matching the existing hosts:
   below do not exist. `modules/impa/imports.nix` is the shape.
 - `facter.nix` — `facter.report.system = "x86_64-linux";` as a placeholder until
   the real `nixos-facter` report exists. Replace it in step 4.
-- `disko.nix` — the partition layout, gated on an installer-supplied disk path.
-  Model it on `modules/impa/disko.nix`: an option defaulting to `null`, with the
-  `disko.devices` block wrapped in `lib.mkIf (… != null)` so the host still
-  evaluates before the disk is known.
+- `disko.nix` — for a **new host**, default `<host>.install.diskDevice` to
+  `null` and guard `disko.devices` with `lib.mkIf (… != null)` so no layout
+  selects a disk before discovery. **Do not copy `modules/impa/disko.nix`
+  as-is.** It has a concrete `/dev/disk/by-id/…` default. An untracked
+  override is ignored, leaving that disk selected.
 
 Then:
 
@@ -105,10 +107,19 @@ it and record, without guessing:
 - the wired interface name and MAC from `ip -br link`,
 - a `nixos-facter` report (`nixos-facter` is on the ISO).
 
-Set `<host>.install.diskDevice` to the reviewed `by-id` path **in a committed
-module** — the installer module is subject to the same untracked-file rule as
-everything else, and an uncommitted one silently leaves `diskDevice` null and
-disko unconfigured.
+Set `<host>.install.diskDevice` to the reviewed whole-disk `by-id` path. Stage
+new files and commit the reviewed configuration for reproducibility. In the
+same checkout used for installation, inspect **every evaluated Disko target**
+(substitute the host name):
+
+```fish
+nix eval --json .#nixosConfigurations.newhost.config.disko.devices.disk --apply 'builtins.mapAttrs (_: disk: disk.device)'
+```
+
+Compare the result with `lsblk -o NAME,MODEL,SERIAL,SIZE,MOUNTPOINTS` and the
+`by-id` links on the installer. Stop if evaluation fails or a disk is missing,
+unexpected, mounted or ambiguous. Recheck after any change. Installation can
+erase the selected disks; require explicit approval and verified backups.
 
 ## 4. Install
 
@@ -231,7 +242,7 @@ sufficient.
 - [ ] Host declared in `modules/hosts.nix` with `deployable = false`
 - [ ] `modules/<host>/` created **and `git add`ed**
 - [ ] `drvPath` evaluates
-- [ ] Disk path discovered from `/dev/disk/by-id` and committed
+- [ ] Disk path committed; evaluated targets matched to approved disks by ID and serial
 - [ ] Installed with `just install`, secret-free, and booted
 - [ ] Real `nixos-facter` report committed
 - [ ] Host public key enrolled in `nix-secrets` `systems` **and** in every
