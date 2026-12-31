@@ -41,8 +41,8 @@ in
 assert builtins.length units == 3;
 assert (recovery.systemd.automounts or [ ]) == [ ];
 assert checkRoot "iot" "ext4" "ro,nosuid,nodev,noexec,noload";
-assert checkRoot "marin" "btrfs" "ro,nosuid,nodev,noexec,nologreplay,subvol=@";
-assert checkRoot "zelda" "btrfs" "ro,nosuid,nodev,noexec,nologreplay,subvol=@";
+assert checkRoot "marin" "btrfs" "ro,nosuid,nodev,noexec,rescue=nologreplay,subvol=@";
+assert checkRoot "zelda" "btrfs" "ro,nosuid,nodev,noexec,rescue=nologreplay,subvol=@";
 
 # Label-only and provisioning layouts are identification hints, not mount sources.
 assert

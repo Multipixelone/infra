@@ -75,7 +75,7 @@
           uuid = "[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}";
           replayGuard = {
             ext4 = "noload";
-            btrfs = "nologreplay,subvol=${root.subvol}";
+            btrfs = "rescue=nologreplay,subvol=${root.subvol}";
           };
         in
         assert builtins.match "/dev/disk/by-uuid/${uuid}" root.device != null;

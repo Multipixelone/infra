@@ -62,7 +62,7 @@ install source. Save needed notes elsewhere before reboot.
 
 ## Inspect an installed system
 
-Only `iot` (ext4, `noload`), `marin` and `zelda` (Btrfs `@`, `nologreplay`)
+Only `iot` (ext4, `noload`), `marin` and `zelda` (Btrfs `@`, `rescue=nologreplay`)
 have manual UUID root units. They request read-only mounts without journal/log
 replay. Dirty data may look stale or fail to mount; do not drop the guards.
 
@@ -83,7 +83,7 @@ is mounted by these units.
 **Manual identification only:** `link` uses Btrfs labels `Linux` (`@nixos`)
 and `TeraData` (`@nix`). `impa`'s disko path selects a provisioning disk, not
 an installed root UUID (`@root`, `@nix`). Verify each partition independently;
-use `ro,nologreplay,nosuid,nodev,noexec` with the correct `subvol=` for each
+use `ro,rescue=nologreplay,nosuid,nodev,noexec` with the correct `subvol=` for each
 Btrfs mount. Set `$root` to the manual root mountpoint and mount `@nix` at
 `$root/nix` before checking generations.
 
@@ -145,10 +145,13 @@ before [secret enrolment](new-host.md#5-enrol-the-ssh-host-key-as-an-agenix-reci
 
 ## Acceptance drill
 
-Use disposable VMs, never physical disk passthrough. Boot the ISO without a NIC;
-boot iPXE on an isolated LAN, then disconnect after startup. Check the version,
-reference copy, missing reports and discovery tools offline. Confirm no recovery
-unit starts by itself. With a unique matching test disk, check manual start,
-source, `ro`, replay guards and stop; with a clone attached, stop at discovery.
-Test restore with a local fixture and separate scratch disk. Record build,
-boot path and failures; this does not test target installation.
+Use `just recovery-vm` to test the actual ISO offline in QEMU (BIOS, no KVM
+needed, no physical drives attached). The test compares disposable ext4 and
+Btrfs disk hashes before and after boot. Nix may reuse a cached result without
+booting a fresh VM. This does not test UEFI, netboot or target installation.
+
+Separately boot iPXE in a disposable VM on an isolated LAN, then disconnect.
+Check version, reference copy, omitted reports and discovery offline. Verify
+no automatic recovery mounts. With a unique matching test disk check manual
+start, source, `ro`, replay guards and stop; with a clone, stop at discovery.
+Test restore to separate scratch storage. Record build, boot path and failures.

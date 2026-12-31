@@ -123,6 +123,10 @@ hm-deploy host remote_nix_bindir="/nix/var/nix/profiles/default/bin":
 iso:
   nix build .#nixosConfigurations.iso.config.system.build.isoImage
 
+# Boot the installer ISO offline and check recovery against disposable disks.
+recovery-vm:
+  nix build --no-link --print-out-paths -L .#legacyPackages.x86_64-linux.recovery-vm
+
 # Build a local, versioned ISO and iPXE release with portable checksums.
 recovery-release:
   nix build .#legacyPackages.x86_64-linux.recovery-release

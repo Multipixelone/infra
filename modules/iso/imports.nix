@@ -35,9 +35,12 @@
       recoveryBundle
       recoveryMounts
     ];
-    home-manager.users.${config.flake.meta.owner.username}.imports = [
-      config.flake.modules.homeManager.shell
-    ];
+    home-manager.users.${config.flake.meta.owner.username} = {
+      imports = [ config.flake.modules.homeManager.shell ];
+      # Keep the recovery console usable without approving Zellij plugins.
+      # A live boot starts with an empty permission cache every time.
+      programs.zellij.enableFishIntegration = lib.mkForce false;
+    };
 
     # The bundle owns /etc/nixos; don't copy a dummy config into its read-only tree.
     installer.cloneConfig = false;

@@ -160,6 +160,7 @@
             hm-build = "Build a standalone Home Manager activation package locally.";
             hm-deploy = "Build, copy and activate a Home Manager closure over SSH.";
             iso = "Build the [recovery ISO](docs/recovery.md).";
+            recovery-vm = "Boot the recovery ISO offline in QEMU and check a disposable disk.";
             recovery-release = "Build the recovery ISO and netboot files with checksums.";
             install = "Install NixOS onto a machine booted into the installer, via nixos-anywhere.";
             darwin-switch = "Activate a nix-darwin host. Run on the Mac itself.";

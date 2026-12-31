@@ -124,6 +124,7 @@ Run these recipes from the repository root. For pin and group selectors and the 
 | `just hm-build <host>` | Build a standalone Home Manager activation package locally. |
 | `just hm-deploy <host> [remote_nix_bindir]` | Build, copy and activate a Home Manager closure over SSH. |
 | `just iso` | Build the [recovery ISO](docs/recovery.md). |
+| `just recovery-vm` | Boot the recovery ISO offline in QEMU and check a disposable disk. |
 | `just recovery-release` | Build the recovery ISO and netboot files with checksums. |
 | `just install <host> <ssh_target>` | Install NixOS onto a machine booted into the installer, via nixos-anywhere. |
 | `just brew-update` | See Justfile recipe. |
