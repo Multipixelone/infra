@@ -123,7 +123,8 @@ Run these recipes from the repository root. For pin and group selectors and the 
 | `just fastb` | Build checks with `nix-fast-build`. |
 | `just hm-build <host>` | Build a standalone Home Manager activation package locally. |
 | `just hm-deploy <host> [remote_nix_bindir]` | Build, copy and activate a Home Manager closure over SSH. |
-| `just iso` | Build an installer ISO. |
+| `just iso` | Build the [recovery ISO](docs/recovery.md). |
+| `just recovery-release` | Build the recovery ISO and netboot files with checksums. |
 | `just install <host> <ssh_target>` | Install NixOS onto a machine booted into the installer, via nixos-anywhere. |
 | `just brew-update` | See Justfile recipe. |
 | `just darwin-switch [host]` | Activate a nix-darwin host. Run on the Mac itself. |

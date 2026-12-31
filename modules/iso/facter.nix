@@ -1,8 +1,8 @@
 {
-  configurations.nixos.iso.module =
+  flake.modules.nixos.recoveryCommon =
     { pkgs, ... }:
     {
-      # No `facter.reportPath` here: this ISO is portable recovery media and
+      # No `facter.reportPath` here: portable recovery media
       # must not carry any one machine's hardware report. It previously shipped
       # link's report, which pinned AMD microcode and forced amdgpu into the
       # initrd on whatever box the stick was booted on. The architecture is an

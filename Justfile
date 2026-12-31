@@ -123,6 +123,10 @@ hm-deploy host remote_nix_bindir="/nix/var/nix/profiles/default/bin":
 iso:
   nix build .#nixosConfigurations.iso.config.system.build.isoImage
 
+# Build a local, versioned ISO and iPXE release with portable checksums.
+recovery-release:
+  nix build .#legacyPackages.x86_64-linux.recovery-release
+
 # See docs/new-host.md for the full procedure, including agenix recipient
 # enrolment. `modules/<host>/facter.nix` must already exist and point at
 # `./facter.json`; nixos-anywhere writes the report this recipe names.

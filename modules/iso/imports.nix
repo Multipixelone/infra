@@ -10,17 +10,37 @@
     group = "nixos-provisioning";
     follows.nixpkgs = "nixpkgs";
   };
-  configurations.nixos.iso.module = {
-    imports = with config.flake.modules; [
-      "${inputs.nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
-      nixos.interactive
-      nixos.wifi
-      nixos.deployAccess
+  configurations.nixos.iso.module.imports = [
+    config.flake.modules.nixos.recoveryCommon
+    "${inputs.nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
+  ];
+
+  flake.modules.nixos.recoveryNetboot = {
+    # netboot-base imports netboot.nix, base and installation-device. Add
+    # minimal separately: netboot-minimal overrides firmware and NetworkManager.
+    imports = [
+      config.flake.modules.nixos.recoveryCommon
+      "${inputs.nixpkgs}/nixos/modules/installer/netboot/netboot-base.nix"
+      "${inputs.nixpkgs}/nixos/modules/profiles/minimal.nix"
+    ];
+    documentation.man.enable = lib.mkOverride 500 true;
+    system.extraDependencies = lib.mkOverride 70 [ ];
+  };
+
+  flake.modules.nixos.recoveryCommon = {
+    imports = with config.flake.modules.nixos; [
+      interactive
+      wifi
+      deployAccess
+      recoveryBundle
+      recoveryMounts
     ];
     home-manager.users.${config.flake.meta.owner.username}.imports = [
       config.flake.modules.homeManager.shell
     ];
 
+    # The bundle owns /etc/nixos; don't copy a dummy config into its read-only tree.
+    installer.cloneConfig = false;
     services.openssh.settings.KbdInteractiveAuthentication = false;
 
     # As in upstream's no-ZFS installers, avoid the broken kernel module.

@@ -1,6 +1,6 @@
 { config, lib, ... }:
 {
-  configurations.nixos.iso.module = {
+  flake.modules.nixos.recoveryCommon = {
     services.getty.autologinUser = lib.mkForce config.flake.meta.owner.username;
   };
 }

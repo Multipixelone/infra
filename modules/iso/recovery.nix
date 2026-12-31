@@ -1,8 +1,8 @@
 {
-  configurations.nixos.iso.module =
+  flake.modules.nixos.recoveryCommon =
     { pkgs, ... }:
     {
-      # The minimal installer already includes parted, gptfdisk, testdisk and ddrescue.
+      # The base profile already includes parted, gptfdisk, testdisk and ddrescue.
       environment.systemPackages = with pkgs; [
         # partitioning and disk recovery
         tparted
