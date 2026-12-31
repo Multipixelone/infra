@@ -52,7 +52,7 @@ in
       internal = true;
       readOnly = true;
       default = {
-        inherit publisher;
+        inherit publisher desktop;
         intakeSocket = "${intake}/intake.sock";
         decisionSocket = "${decision}/decision.sock";
       };

@@ -1,5 +1,6 @@
 {
   extendModules,
+  inputs,
   lib,
   options,
   ...
@@ -40,7 +41,22 @@ let
       inherit (link.systemd) services;
       inherit (infra.flake.meta.owner) username;
       desktopGroups = link.users.users.${username}.extraGroups;
-      userServices = link.home-manager.users.${username}.systemd.user.services;
+      hm = link.home-manager.users.${username};
+      userUnits = hm.systemd.user;
+      home = hm.home.homeDirectory;
+      vault = "${home}/Documents/commonplace";
+      state = "${home}/.local/state/commonplace-enrich";
+      enrichEnabled = builtins.pathExists "${inputs.secrets}/commonplace/enrich-omniroute.age";
+      enrich = services.commonplace-enrich;
+      sandbox = enrich.serviceConfig;
+      timer = link.systemd.timers.commonplace-enrich;
+      manager = "user@1000.service";
+      followsManager =
+        unit:
+        lib.elem manager unit.after
+        && lib.elem manager unit.partOf
+        && lib.elem manager (lib.toList unit.unitConfig.Requisite)
+        && !(lib.elem manager (unit.wants ++ unit.requires));
       gateway = services.commonplace-private-api.serviceConfig;
       publication = services.commonplace-notebook;
       publisher = publication.serviceConfig;
@@ -97,7 +113,32 @@ let
     &&
       lib.filter (lib.hasPrefix "d ${exportDir} ") link.systemd.tmpfiles.rules
       == lib.optional publishing "d ${exportDir} 2710 commonplace-notebook ${desktop} -"
-    && !(userServices ? commonplace-ocr)
+    && !(userUnits.services ? commonplace-enrich)
+    && !(userUnits.timers ? commonplace-enrich)
+    && (
+      !enrichEnabled
+      || (
+        sandbox.User == username
+        && !(sandbox.PrivateUsers or false)
+        && (sandbox.SupplementaryGroups or [ ]) == lib.optional publishing desktop
+        && sandbox.ProtectSystem == "strict"
+        && sandbox.ProtectHome == "read-only"
+        && lib.elem "d ${state} 0700 - - - -" userUnits.tmpfiles.rules
+        &&
+          lib.sort builtins.lessThan sandbox.ReadWritePaths == [
+            "-${vault}/Places"
+            state
+            "${vault}/Writing"
+          ]
+        && followsManager enrich
+        && followsManager timer
+        && timer.wantedBy == [ manager ]
+        && timer.unitConfig.DefaultDependencies == false
+        && lib.elem "shutdown.target" timer.before
+        && lib.elem "shutdown.target" timer.conflicts
+      )
+    )
+    && !(userUnits.services ? commonplace-ocr)
     && (services ? commonplace-ocr) == publishing
     && (services ? commonplace-ocr-ollama) == publishing
     && (link.systemd.slices ? commonplace-ocr) == publishing
